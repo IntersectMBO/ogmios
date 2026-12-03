@@ -68,7 +68,11 @@ module Ogmios.Data.Protocol.TxSubmission (
 import Ogmios.Data.Json.Prelude
 
 import Cardano.Ledger.Alonzo.Plutus.Context (
+    ContextError,
     EraPlutusContext,
+ )
+import Cardano.Ledger.Alonzo.Plutus.TxInfo (
+    AlonzoContextError,
  )
 import Cardano.Ledger.Alonzo.Scripts (
     AlonzoScript,
@@ -420,6 +424,7 @@ type CanEvaluateScriptsInEra era =
     , EraPlutusContext era
     , EraUTxO era
     , IsShelleyBasedEra era
+    , Ledger.Inject (AlonzoContextError era) (ContextError era)
     , ScriptsNeeded era ~ AlonzoScriptsNeeded era
     , Script era ~ AlonzoScript era
     )
