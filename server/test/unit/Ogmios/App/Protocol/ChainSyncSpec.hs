@@ -10,6 +10,9 @@ module Ogmios.App.Protocol.ChainSyncSpec
 
 import Ogmios.Prelude
 
+import Cardano.Ledger.Binary
+    ( decCBOR
+    )
 import Cardano.Network.Protocol.NodeToClient
     ( Block
     , cChainSyncCodec
@@ -74,6 +77,9 @@ import Ogmios.Data.Protocol.ChainSync
     , NextBlock (..)
     , mkChainSyncCodecs
     )
+import Ouroboros.Consensus.Shelley.Protocol.Abstract
+    ( ShelleyProtocolHeader
+    )
 import Ouroboros.Network.Block
     ( Point (..)
     , Tip (..)
@@ -115,8 +121,11 @@ import Test.QuickCheck
     ( Confidence (..)
     , Gen
     , Property
+    , arbitrary
     , checkCoverageWith
     , choose
+    , conjoin
+    , counterexample
     , cover
     , forAll
     , frequency
@@ -125,6 +134,7 @@ import Test.QuickCheck
 
 import qualified Codec.Json.Rpc as Rpc
 import qualified Codec.Json.Rpc.Handler as Rpc
+import qualified Data.ByteString as BS
 import qualified Ouroboros.Network.Protocol.ChainSync.Type as ChainSync
 
 spec :: Spec
@@ -133,6 +143,8 @@ spec = parallel $ do
         parallel $ prop "Basic send/recv" prop_basicSendRecv
         parallel $ prop "Saturate in-flight queue" prop_manyInFlight
         parallel $ prop "Interleave findIntersection with nextBlock" prop_interleave
+    context "Block headers" $ do
+        parallel $ prop "Headers of indefinite length only from protocol version 12" prop_indefiniteLengthHeaders
   where
     -- We expect that client can submit request (either NextBlock' or
     -- 'FindIntersection') and receive a corresponding response, preseving the
@@ -199,6 +211,24 @@ spec = parallel $ do
             send $ findIntersection mirror' []
             expectRpcResponse isIntersectionInterleaved receive (toJSON mirror')
             expectRpcResponse isNextBlockResponse receive (toJSON mirror)
+
+    -- Ogmios reads blocks with the same decoders as cardano-node. Before
+    -- protocol version 12, these read a block header only from a list of
+    -- definite length, like older nodes.
+    prop_indefiniteLengthHeaders :: Property
+    prop_indefiniteLengthHeaders = forAll arbitrary $ \(header :: ShelleyProtocolHeader (Praos StandardCrypto)) ->
+        let definite = encodeCbor @ConwayEra header
+            indefinite = BS.singleton 0x9f <> BS.drop 1 definite <> BS.singleton 0xff
+         in conjoin
+            [ counterexample "encoded as a list of length 2" $ BS.take 1 definite == BS.singleton 0x82
+            , counterexample "definite length, Conway" $ decodes @ConwayEra definite
+            , counterexample "indefinite length, Conway" $ not (decodes @ConwayEra indefinite)
+            , counterexample "indefinite length, Dijkstra" $ decodes @DijkstraEra indefinite
+            ]
+      where
+        decodes :: forall era. Era era => ByteString -> Bool
+        decodes =
+            isJust . decodeCborAnn @era @Maybe @(ShelleyProtocolHeader (Praos StandardCrypto)) "Header" decCBOR . toLazy
 
 type Protocol = ChainSync Block (Point Block) (Tip Block)
 
