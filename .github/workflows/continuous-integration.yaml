@@ -164,8 +164,8 @@ jobs:
     timeout-minutes: 75
     runs-on: ubuntu-24.04
     env:
-      # cardano-node 11.2.0
-      CARDANO_NODE_FLAKE: github:IntersectMBO/cardano-node/dac0d7ab2dfdee1f9eda901589e3c6ac8eaa1899
+      # cardano-node 11.2.3
+      CARDANO_NODE_FLAKE: github:IntersectMBO/cardano-node/2d0649f2bd8146f5b042416cc6198eb528ba846b
     steps:
     - name: Checkout repository
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
