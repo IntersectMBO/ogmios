@@ -40,7 +40,7 @@ math: true
 
 - In the Dijkstra era, the evaluation error for a pointer address says whether it was found in an input ("Found inputs locked by a (legacy) pointer address") or in an output ("Found outputs to a (legacy) pointer address"). It always said outputs before.
 
-- Bump dependencies to the latest cardano-ledger, ouroboros-consensus and ouroboros-network releases.
+- Bump dependencies to the cardano-ledger, ouroboros-consensus, ouroboros-network and Plutus versions of cardano-node 11.2.3, so `evaluateTransaction` runs scripts with the same Plutus version as the node (1.71).
 
 - **⚠️ BREAKING-CHANGE ⚠️**: In the Dijkstra era, the `minFeeReferenceScripts` of a governance proposal only has the parts that the proposal changes: `base`, `range` or `multiplier`. The JSON schema of `ProposedProtocolParameters` no longer requires all three parts in any era, so in the TypeScript client they are now optional for Conway proposals too.
 
