@@ -7,14 +7,18 @@
 # dijkstra-devnet-test.sh
 #
 #   Start a local devnet in the Dijkstra era, with Ogmios on it. Build a
-#   transaction with a sub-transaction, but do not submit it. Then run
-#   COMMAND, with DIJKSTRA_TX_CBOR set to the transaction (in base16), and
-#   DIJKSTRA_TX_ID and DIJKSTRA_SUB_TX_ID set to the ids of both, and
-#   DIJKSTRA_PRODUCER_PID set to the process id of the node that makes the
-#   blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set to a file with the protocol
-#   parameters from cardano-cli, and DIJKSTRA_GENESIS set to the Dijkstra
-#   genesis file of the devnet. Ogmios is connected to the other node, a
-#   relay.
+#   transaction with a sub-transaction, but do not submit it. Lock funds at a
+#   PlutusV4 script, and build a transaction that spends them, with the budget
+#   that Ogmios evaluates for it, but do not submit it either. Then run
+#   COMMAND, with DIJKSTRA_TX_CBOR set to the first transaction (in base16),
+#   and DIJKSTRA_TX_ID and DIJKSTRA_SUB_TX_ID set to the ids of both, and
+#   DIJKSTRA_PLUTUS_TX_CBOR and DIJKSTRA_PLUTUS_TX_ID set to the second
+#   transaction and its id, and DIJKSTRA_PLUTUS_BUDGET set to its budget (in
+#   JSON), and DIJKSTRA_PRODUCER_PID set to the process id of the node that
+#   makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set to a file with the
+#   protocol parameters from cardano-cli, and DIJKSTRA_GENESIS set to the
+#   Dijkstra genesis file of the devnet. Ogmios is connected to the other
+#   node, a relay.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -109,6 +113,10 @@ lovelace_of() {
   cli query utxo --tx-in "$1" --output-json | jq -r '.[].value.lovelace'
 }
 
+utxo_exists() {
+  [ "$(cli query utxo --tx-in "$1" --output-json | jq length)" -gt 0 ]
+}
+
 echo "Starting the devnet in $WORK."
 cardano-testnet create-env --nodes spo,relay --testnet-magic "$MAGIC" --output "$WORK/env" \
   > "$WORK/create-env.log" 2>&1 || fail "cardano-testnet create-env failed"
@@ -162,14 +170,67 @@ cardano-cli dijkstra transaction sign \
   --testnet-magic "$MAGIC" \
   --out-file "$WORK/signed.json"
 
+# utxo3 locks 10 ada at a PlutusV4 script that always succeeds. It also gives
+# the collateral of the transaction that spends them.
+ADDR3=$(cat "$KEYS/utxo3/utxo.addr")
+SCRIPT="$WORK/always-succeeds.plutus"
+echo '{ "type": "PlutusScriptV4", "description": "", "cborHex": "46450101002499" }' > "$SCRIPT"
+SCRIPT_ADDR=$(cardano-cli address build --payment-script-file "$SCRIPT" --testnet-magic "$MAGIC")
+cli dijkstra transaction build \
+  --tx-in "$(largest_utxo "$ADDR3")" \
+  --tx-out "$SCRIPT_ADDR+10000000" \
+  --tx-out-inline-datum-value 42 \
+  --change-address "$ADDR3" \
+  --out-file "$WORK/lock.body.json"
+cardano-cli dijkstra transaction sign \
+  --tx-body-file "$WORK/lock.body.json" \
+  --signing-key-file "$KEYS/utxo3/utxo.skey" \
+  --testnet-magic "$MAGIC" \
+  --out-file "$WORK/lock.signed.json"
+cli dijkstra transaction submit --tx-file "$WORK/lock.signed.json"
+LOCKED="$(cardano-cli dijkstra transaction txid --tx-file "$WORK/lock.signed.json" --output-text)#0"
+wait_for 120 utxo_exists "$LOCKED" || fail "the funds are not locked at the script"
+COLLATERAL=$(largest_utxo "$ADDR3")
+DIJKSTRA_PROTOCOL_PARAMETERS="$WORK/protocol-parameters.json"
+cli dijkstra query protocol-parameters --out-file "$DIJKSTRA_PROTOCOL_PARAMETERS"
+
+# spend_locked CPU MEMORY: build the transaction that spends the locked funds,
+# with this budget, in $WORK/plutus.signed.json.
+spend_locked() {
+  cardano-cli dijkstra transaction build-raw \
+    --tx-in "$LOCKED" \
+    --tx-in-script-file "$SCRIPT" \
+    --tx-in-inline-datum-present \
+    --tx-in-redeemer-value 0 \
+    --tx-in-execution-units "($1, $2)" \
+    --tx-in-collateral "$COLLATERAL" \
+    --tx-out "$ADDR3+$((10000000 - FEE))" \
+    --fee "$FEE" \
+    --protocol-params-file "$DIJKSTRA_PROTOCOL_PARAMETERS" \
+    --out-file "$WORK/plutus.body.json"
+  cardano-cli dijkstra transaction sign \
+    --tx-body-file "$WORK/plutus.body.json" \
+    --signing-key-file "$KEYS/utxo3/utxo.skey" \
+    --testnet-magic "$MAGIC" \
+    --out-file "$WORK/plutus.signed.json"
+}
+
+# Ogmios evaluates the scripts whatever budget the transaction gives them.
+spend_locked 0 0
+DIJKSTRA_PLUTUS_BUDGET=$(jq -n --arg cbor "$(jq -r .cborHex "$WORK/plutus.signed.json")" \
+    '{ jsonrpc: "2.0", method: "evaluateTransaction", params: { transaction: { cbor: $cbor } } }' \
+  | curl -sSf -H 'Content-Type: application/json' -d @- http://127.0.0.1:1337 \
+  | jq -ce '.result[0].budget') || fail "Ogmios did not evaluate the PlutusV4 script"
+spend_locked "$(jq .cpu <<< "$DIJKSTRA_PLUTUS_BUDGET")" "$(jq .memory <<< "$DIJKSTRA_PLUTUS_BUDGET")"
+
 DIJKSTRA_SUB_TX_ID=$(cardano-cli dijkstra sub-transaction txid --signed-sub-tx-file "$WORK/sub.signed.json" --output-text)
 DIJKSTRA_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/signed.json" --output-text)
 DIJKSTRA_TX_CBOR=$(jq -r .cborHex "$WORK/signed.json")
+DIJKSTRA_PLUTUS_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/plutus.signed.json" --output-text)
+DIJKSTRA_PLUTUS_TX_CBOR=$(jq -r .cborHex "$WORK/plutus.signed.json")
 DIJKSTRA_PRODUCER_PID=$(cat "$WORK/env/logs/node1/node.pid")
-DIJKSTRA_PROTOCOL_PARAMETERS="$WORK/protocol-parameters.json"
-cli dijkstra query protocol-parameters --out-file "$DIJKSTRA_PROTOCOL_PARAMETERS"
 DIJKSTRA_GENESIS="$WORK/env/dijkstra-genesis.json"
-export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
-echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID."
+export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
+echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID, and transaction $DIJKSTRA_PLUTUS_TX_ID."
 
 "$@"

@@ -2,7 +2,7 @@ import { dummyInteractionContext } from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
 import { genesisConfiguration, networkTip, protocolParameters } from '../src/LedgerStateQuery'
 import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/MempoolMonitoring'
-import { submitTransaction } from '../src/TransactionSubmission'
+import { evaluateTransaction, EvaluationResult, submitTransaction } from '../src/TransactionSubmission'
 import { ProtocolParameters, Transaction } from '@cardano-ogmios/schema'
 import { execFileSync } from 'child_process'
 import { readFileSync } from 'fs'
@@ -15,6 +15,9 @@ const subTransactionId = process.env.DIJKSTRA_SUB_TX_ID
 const producerPid = process.env.DIJKSTRA_PRODUCER_PID
 const protocolParametersFile = process.env.DIJKSTRA_PROTOCOL_PARAMETERS
 const genesisFile = process.env.DIJKSTRA_GENESIS
+const plutusTransactionCbor = process.env.DIJKSTRA_PLUTUS_TX_CBOR
+const plutusTransactionId = process.env.DIJKSTRA_PLUTUS_TX_ID
+const plutusBudget = process.env.DIJKSTRA_PLUTUS_BUDGET
 
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
@@ -263,5 +266,27 @@ describeOnDevnet('Dijkstra devnet', () => {
     } finally {
       context.socket.close()
     }
+  })
+
+  it('submits a PlutusV4 spend with exactly the budget that Ogmios evaluates', async () => {
+    if (plutusTransactionCbor === undefined || plutusBudget === undefined) {
+      throw new Error('DIJKSTRA_PLUTUS_TX_CBOR or DIJKSTRA_PLUTUS_BUDGET is not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    const context = await dummyInteractionContext()
+    let evaluation: EvaluationResult[]
+    let submittedPlutusId: string
+    try {
+      evaluation = await evaluateTransaction(context, plutusTransactionCbor)
+      submittedPlutusId = await submitTransaction(context, plutusTransactionCbor)
+    } catch (error) {
+      // The errors of the client have an empty stack, which Jest shows as an empty message.
+      throw new Error(`Evaluating or submitting the PlutusV4 spend failed: ${inspect(error, { depth: null })}`)
+    } finally {
+      context.socket.close()
+    }
+
+    // The script gave the transaction the budget that Ogmios evaluated. The node runs the script with it.
+    expect(evaluation).toEqual([{ validator: { purpose: 'spend', index: 0 }, budget: JSON.parse(plutusBudget) }])
+    expect(submittedPlutusId).toBe(plutusTransactionId)
   })
 })
