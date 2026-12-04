@@ -10,17 +10,20 @@
 #   transaction with a sub-transaction, but do not submit it. Lock funds at a
 #   PlutusV4 script, and build a transaction that spends them, with the budget
 #   that Ogmios evaluates for it, but do not submit it either. Build a third
-#   transaction, which proposes an info action, and do not submit it either.
-#   Then run COMMAND, with DIJKSTRA_TX_CBOR set to the first transaction (in
-#   base16), and DIJKSTRA_TX_ID and DIJKSTRA_SUB_TX_ID set to the ids of both,
-#   and DIJKSTRA_PLUTUS_TX_CBOR and DIJKSTRA_PLUTUS_TX_ID set to the second
-#   transaction and its id, and DIJKSTRA_PLUTUS_BUDGET set to its budget (in
-#   JSON), and DIJKSTRA_PROPOSAL_TX_CBOR and DIJKSTRA_PROPOSAL_TX_ID set to the
-#   third transaction and its id, and DIJKSTRA_PRODUCER_PID set to the process
-#   id of the node that makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set
-#   to a file with the protocol parameters from cardano-cli, and
-#   DIJKSTRA_GENESIS set to the Dijkstra genesis file of the devnet. Ogmios is
-#   connected to the other node, a relay.
+#   transaction, which proposes an info action, and a fourth one, which spends
+#   the output of the sub-transaction and the funds locked at the script, and
+#   do not submit them either. Then run COMMAND, with DIJKSTRA_TX_CBOR set to
+#   the first transaction (in base16), and DIJKSTRA_TX_ID and
+#   DIJKSTRA_SUB_TX_ID set to the ids of both, and DIJKSTRA_PLUTUS_TX_CBOR and
+#   DIJKSTRA_PLUTUS_TX_ID set to the second transaction and its id, and
+#   DIJKSTRA_PLUTUS_BUDGET set to its budget (in JSON), and
+#   DIJKSTRA_PROPOSAL_TX_CBOR and DIJKSTRA_PROPOSAL_TX_ID set to the third
+#   transaction and its id, and DIJKSTRA_SUB_OUTPUT_SPEND_CBOR set to the
+#   fourth transaction, and DIJKSTRA_PRODUCER_PID set to the process id of the
+#   node that makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set to a file
+#   with the protocol parameters from cardano-cli, and DIJKSTRA_GENESIS set to
+#   the Dijkstra genesis file of the devnet. Ogmios is connected to the other
+#   node, a relay.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -254,6 +257,29 @@ cardano-cli dijkstra transaction sign \
   --testnet-magic "$MAGIC" \
   --out-file "$WORK/proposal.signed.json"
 
+# A spend of the output of the sub-transaction, and of the funds locked at the
+# PlutusV4 script: evaluating the script needs every input of the transaction.
+# While the first transaction is only in the mempool, so is that output.
+SUB_OUTPUT="$(cardano-cli dijkstra sub-transaction txid --signed-sub-tx-file "$WORK/sub.signed.json" --output-text)#0"
+cardano-cli dijkstra transaction build-raw \
+  --tx-in "$SUB_OUTPUT" \
+  --tx-in "$LOCKED" \
+  --tx-in-script-file "$SCRIPT" \
+  --tx-in-inline-datum-present \
+  --tx-in-redeemer-value 0 \
+  --tx-in-execution-units "(0, 0)" \
+  --tx-in-collateral "$COLLATERAL" \
+  --tx-out "$ADDR1+$(($(lovelace_of "$SUB_IN") + 10000000 - FEE))" \
+  --fee "$FEE" \
+  --protocol-params-file "$DIJKSTRA_PROTOCOL_PARAMETERS" \
+  --out-file "$WORK/sub-output-spend.body.json"
+cardano-cli dijkstra transaction sign \
+  --tx-body-file "$WORK/sub-output-spend.body.json" \
+  --signing-key-file "$KEYS/utxo1/utxo.skey" \
+  --signing-key-file "$KEYS/utxo3/utxo.skey" \
+  --testnet-magic "$MAGIC" \
+  --out-file "$WORK/sub-output-spend.signed.json"
+
 DIJKSTRA_SUB_TX_ID=$(cardano-cli dijkstra sub-transaction txid --signed-sub-tx-file "$WORK/sub.signed.json" --output-text)
 DIJKSTRA_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/signed.json" --output-text)
 DIJKSTRA_TX_CBOR=$(jq -r .cborHex "$WORK/signed.json")
@@ -261,9 +287,10 @@ DIJKSTRA_PLUTUS_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/p
 DIJKSTRA_PLUTUS_TX_CBOR=$(jq -r .cborHex "$WORK/plutus.signed.json")
 DIJKSTRA_PROPOSAL_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/proposal.signed.json" --output-text)
 DIJKSTRA_PROPOSAL_TX_CBOR=$(jq -r .cborHex "$WORK/proposal.signed.json")
+DIJKSTRA_SUB_OUTPUT_SPEND_CBOR=$(jq -r .cborHex "$WORK/sub-output-spend.signed.json")
 DIJKSTRA_PRODUCER_PID=$(cat "$WORK/env/logs/node1/node.pid")
 DIJKSTRA_GENESIS="$WORK/env/dijkstra-genesis.json"
-export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PROPOSAL_TX_ID DIJKSTRA_PROPOSAL_TX_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
+export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PROPOSAL_TX_ID DIJKSTRA_PROPOSAL_TX_CBOR DIJKSTRA_SUB_OUTPUT_SPEND_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
 echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID, and transactions $DIJKSTRA_PLUTUS_TX_ID and $DIJKSTRA_PROPOSAL_TX_ID."
 
 "$@"
