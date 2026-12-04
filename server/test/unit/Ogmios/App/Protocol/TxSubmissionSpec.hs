@@ -27,12 +27,16 @@ import Ogmios.Data.Ledger.ScriptFailure
     ( EvaluateTransactionError (..)
     )
 import Cardano.Ledger.Core
-    ( TopTx
+    ( SubTx
+    , TopTx
     , inputsTxBodyL
     , mkBasicTx
     , mkBasicTxBody
     , outputsTxBodyL
     , txIdTx
+    )
+import Cardano.Ledger.Dijkstra.TxBody
+    ( subTransactionsTxBodyL
     )
 import Ogmios.Data.Protocol.TxSubmission
     ( Tx
@@ -74,11 +78,13 @@ import Test.QuickCheck
     , forAllShrinkBlind
     , listOf1
     , suchThat
+    , vectorOf
     , (===)
     , (==>)
     )
 
 import qualified Data.Map as Map
+import qualified Data.OMap.Strict as OMap
 import qualified Data.Set as Set
 
 type Tx' = Tx TopTx BabbageEra
@@ -97,6 +103,7 @@ spec = parallel $ do
 
     context "utxoFromMempool" $ do
         prop "keeps earlier outputs when a Dijkstra transaction follows a Conway one" prop_mempool_across_eras
+        prop "removes the inputs and adds the outputs of sub-transactions" prop_mempool_sub_transactions
 
 prop_merge :: Property
 prop_merge =
@@ -227,6 +234,45 @@ prop_mempool_across_eras =
                 , ix /= minBound
                 ]
                 <> [ (TxIn (txIdTx dijkstraTx) minBound, dijkstraOut) ]
+         in case utxoFromMempool mempool of
+                UTxOInDijkstraEra (UTxO u) -> u === expected
+                _ -> counterexample "expected a Dijkstra UTxO" False
+
+prop_mempool_sub_transactions :: Property
+prop_mempool_sub_transactions =
+    forAllBlind (vectorOf 3 (arbitrary @(BabbageTxOut DijkstraEra))) $ \earlierOuts ->
+    forAllBlind (arbitrary @(BabbageTxOut DijkstraEra)) $ \subOut ->
+    forAllBlind (arbitrary @(BabbageTxOut DijkstraEra)) $ \topOut ->
+        let earlierTx :: Tx TopTx DijkstraEra
+            earlierTx = mkBasicTx (mkBasicTxBody & outputsTxBodyL .~ fromList earlierOuts)
+
+            spentBySubTx, spentByTopTx :: TxIn
+            spentBySubTx = TxIn (txIdTx earlierTx) minBound
+            spentByTopTx = TxIn (txIdTx earlierTx) (succ minBound)
+
+            subTx :: Tx SubTx DijkstraEra
+            subTx = mkBasicTx $ mkBasicTxBody
+                & inputsTxBodyL .~ Set.singleton spentBySubTx
+                & outputsTxBodyL .~ fromList [subOut]
+
+            topTx :: Tx TopTx DijkstraEra
+            topTx = mkBasicTx $ mkBasicTxBody
+                & inputsTxBodyL .~ Set.singleton spentByTopTx
+                & outputsTxBodyL .~ fromList [topOut]
+                & subTransactionsTxBodyL .~ OMap.singleton subTx
+
+            mempool :: [GenTx (CardanoBlock StandardCrypto)]
+            mempool = [GenTxDijkstra (mkShelleyTx earlierTx), GenTxDijkstra (mkShelleyTx topTx)]
+
+            expected :: Map TxIn (BabbageTxOut DijkstraEra)
+            expected = Map.fromList $
+                [ (TxIn (txIdTx earlierTx) ix, out)
+                | (ix, out) <- zip [minBound ..] earlierOuts
+                , TxIn (txIdTx earlierTx) ix `notElem` [spentBySubTx, spentByTopTx]
+                ]
+                <> [ (TxIn (txIdTx topTx) minBound, topOut)
+                   , (TxIn (txIdTx subTx) minBound, subOut)
+                   ]
          in case utxoFromMempool mempool of
                 UTxOInDijkstraEra (UTxO u) -> u === expected
                 _ -> counterexample "expected a Dijkstra UTxO" False

@@ -76,6 +76,8 @@ math: true
 
 - `evaluateTransaction` now uses the outputs given in `additionalUtxo` over the outputs that transactions in the mempool create, when both have the same output reference. Before, the mempool outputs won.
 
+- In the Dijkstra era, `evaluateTransaction` now sees the outputs of sub-transactions that are still in the mempool of the node, and treats their inputs as spent. Before, evaluating a spend of such an output failed with "Unknown transaction input" until the transaction was in a block.
+
 - `queryNetwork/genesisConfiguration` for the Conway era now returns `plutusCostModels` (the Plutus V3 cost model) and `minFeeReferenceScripts` in `updatableParameters`. Before, both were missing.
 
 - `queryLedgerState/rewardAccountSummaries` now returns registered reward accounts that are not delegated to a stake pool, without a `stakePool` field. Before, it left them out.

@@ -153,6 +153,7 @@ import Ouroboros.Network.Protocol.LocalTxSubmission.Type (
 import qualified Cardano.Ledger.Alonzo.Core as Ledger
 import qualified Cardano.Ledger.Binary as Binary
 import qualified Cardano.Ledger.Core as Core
+import qualified Cardano.Ledger.Dijkstra.TxBody as Di
 import qualified Ouroboros.Consensus.Shelley.Ledger.Mempool as Consensus
 
 import qualified Cardano.Crypto.Hash.Class as CC
@@ -524,6 +525,9 @@ utxoFromMempool =
     inputs = \case
         GenTxDijkstra (Consensus.ShelleyTx _ tx) ->
             tx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
+                <> foldMap
+                    (\subTx -> subTx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL)
+                    (tx ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
         GenTxConway (Consensus.ShelleyTx _ tx) ->
             tx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
         GenTxBabbage (Consensus.ShelleyTx _ tx) ->
@@ -544,7 +548,13 @@ utxoFromMempool =
         GenTxDijkstra (Consensus.ShelleyTx h tx) ->
             let
                 outs = tx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
-                utxo = newUtxoFor h (toList outs)
+                subTxOutputs subTx =
+                    newUtxoFor
+                        (Ledger.txIdTx subTx)
+                        (toList (subTx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL))
+                utxo =
+                    newUtxoFor h (toList outs)
+                        <> foldMap subTxOutputs (tx ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
              in
                 UTxOInDijkstraEra (UTxO utxo)
         GenTxConway (Consensus.ShelleyTx h tx) ->
