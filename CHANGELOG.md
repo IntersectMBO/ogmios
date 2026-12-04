@@ -7,7 +7,7 @@ pre: "<b>6. </b>"
 math: true
 ---
 
-### [Unreleased]
+### [6.15.0] - 2026-12-04
 
 #### Added
 
