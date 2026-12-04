@@ -825,10 +825,19 @@ genGovStateResult
     -> Proxy (QueryResult crypto (Ledger.GovState era))
     -> Gen (QueryResult crypto (Ledger.GovState era))
 genGovStateResult _ _ =
-    maybe (error "genGovStateResult: unsupported era") identity genConway
+    maybe (error "genGovStateResult: unsupported era") identity (genConway <|> genDijkstra)
   where
     genConway =
         case testEquality (typeRep @era) (typeRep @ConwayEra) of
+            Just Refl{} ->
+                Just $ frequency
+                    [ (1, Left <$> genMismatchEraInfo)
+                    , (10, Right <$> reasonablySized arbitrary)
+                    ]
+            Nothing ->
+                Nothing
+    genDijkstra =
+        case testEquality (typeRep @era) (typeRep @DijkstraEra) of
             Just Refl{} ->
                 Just $ frequency
                     [ (1, Left <$> genMismatchEraInfo)
