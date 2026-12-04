@@ -148,6 +148,7 @@ import Cardano.Ledger.Conway.Genesis (
  )
 import Cardano.Ledger.Conway.Governance (
     GovActionState (..),
+    ProposalProcedure,
     Voter (..),
  )
 import Cardano.Ledger.Dijkstra.Genesis (
@@ -650,12 +651,13 @@ encodeEraSummary x =
             SNothing
 
 encodeGovActionState ::
-    GovActionState ConwayEra ->
+    (ProposalProcedure era -> Series) ->
+    GovActionState era ->
     Json
-encodeGovActionState st =
+encodeGovActionState encodeProposalProcedure st =
     "proposal"
         .= Conway.encodeGovActionId (gasId st)
-        <> Conway.encodeProposalProcedure (gasProposalProcedure st)
+        <> encodeProposalProcedure (gasProposalProcedure st)
         <> "since"
         .= (encodeSingleton "epoch" . encodeEpochNo) (gasProposedIn st)
         <> "until"
@@ -677,6 +679,18 @@ encodeGovActionState st =
                 ]
             )
         & encodeObject
+
+encodeGovActionStateConway ::
+    GovActionState ConwayEra ->
+    Json
+encodeGovActionStateConway =
+    encodeGovActionState Conway.encodeProposalProcedure
+
+encodeGovActionStateDijkstra ::
+    GovActionState DijkstraEra ->
+    Json
+encodeGovActionStateDijkstra =
+    encodeGovActionState Dijkstra.encodeProposalProcedure
 
 encodeInterpreter ::
     forall crypto eras.
@@ -1884,17 +1898,23 @@ parseQueryLedgerGovernanceProposals genResultInEra =
                         $ SomeStandardQuery
                             (LSQ.BlockQuery $ QueryIfCurrentConway GetGovState)
                             ( eraMismatchOrResult
-                                ( encodeFoldable encodeGovActionState
+                                ( encodeFoldable encodeGovActionStateConway
                                     . view Ledger.Conway.pPropsL
                                     . Ledger.Conway.cgsProposals
                                 )
                             )
                             (genResultInEra (Proxy @ConwayEra))
-                -- TODO(dijkstra): the GovState accessors in Cardano.Ledger.Conway.Governance
-                -- are typed against ConwayEra; Dijkstra's GovState is parameterised over
-                -- DijkstraEra. Needs an era-poly variant before this routes.
                 SomeShelleyEra ShelleyBasedEraDijkstra ->
-                    Nothing
+                    Just
+                        $ SomeStandardQuery
+                            (LSQ.BlockQuery $ QueryIfCurrentDijkstra GetGovState)
+                            ( eraMismatchOrResult
+                                ( encodeFoldable encodeGovActionStateDijkstra
+                                    . view Ledger.Conway.pPropsL
+                                    . Ledger.Conway.cgsProposals
+                                )
+                            )
+                            (genResultInEra (Proxy @DijkstraEra))
 
 parseQueryLedgerGovernanceProposalsByProposalReference ::
     forall crypto f.
@@ -1922,7 +1942,7 @@ parseQueryLedgerGovernanceProposalsByProposalReference genResultInEra =
                         $ SomeStandardQuery
                             (LSQ.BlockQuery $ QueryIfCurrentConway GetGovState)
                             ( eraMismatchOrResult
-                                ( encodeFoldable encodeGovActionState
+                                ( encodeFoldable encodeGovActionStateConway
                                     . (`Map.restrictKeys` ks)
                                     . OMap.toMap
                                     . view Ledger.Conway.pPropsL
@@ -1930,10 +1950,19 @@ parseQueryLedgerGovernanceProposalsByProposalReference genResultInEra =
                                 )
                             )
                             (genResultInEra (Proxy @ConwayEra))
-                -- TODO(dijkstra): same as the unfiltered variant above; needs an
-                -- era-poly GovState accessor surface.
                 SomeShelleyEra ShelleyBasedEraDijkstra ->
-                    Nothing
+                    Just
+                        $ SomeStandardQuery
+                            (LSQ.BlockQuery $ QueryIfCurrentDijkstra GetGovState)
+                            ( eraMismatchOrResult
+                                ( encodeFoldable encodeGovActionStateDijkstra
+                                    . (`Map.restrictKeys` ks)
+                                    . OMap.toMap
+                                    . view Ledger.Conway.pPropsL
+                                    . Ledger.Conway.cgsProposals
+                                )
+                            )
+                            (genResultInEra (Proxy @DijkstraEra))
 
 parseQueryLedgerLiveStakeDistribution ::
     forall crypto f.

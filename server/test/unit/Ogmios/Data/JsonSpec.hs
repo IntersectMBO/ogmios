@@ -1029,7 +1029,7 @@ spec = do
 
         validateLedgerStateQuery
             0
-            (SomeShelleyEra ShelleyBasedEraConway)
+            (SomeShelleyEra ShelleyBasedEraDijkstra)
             "governanceProposals"
             ( Just
                 [aesonQQ|{
@@ -1049,7 +1049,7 @@ spec = do
 
         validateLedgerStateQuery
             10
-            (SomeShelleyEra ShelleyBasedEraConway)
+            (SomeShelleyEra ShelleyBasedEraDijkstra)
             "governanceProposals"
             Nothing
             (parseQueryLedgerGovernanceProposals genGovStateResult)

@@ -15,6 +15,7 @@ module Ogmios.Data.Json.Dijkstra (
     encodeScriptPurposeItem,
     encodeScriptPurposeIndex,
     encodeGovAction,
+    encodeProposalProcedure,
     encodeContextError,
     encodePParams,
     encodePParamsUpdate,
