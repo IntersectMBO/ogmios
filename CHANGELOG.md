@@ -42,6 +42,8 @@ math: true
 
 - Bump dependencies to the cardano-ledger, ouroboros-consensus, ouroboros-network and Plutus versions of cardano-node 11.2.3, so `evaluateTransaction` runs scripts with the same Plutus version as the node (1.71).
 
+- The dual container image (`cardano-node-ogmios`) and `docker-compose.yml` now ship with `cardano-node==11.2.3`.
+
 - **⚠️ BREAKING-CHANGE ⚠️**: In the Dijkstra era, the `minFeeReferenceScripts` of a governance proposal only has the parts that the proposal changes: `base`, `range` or `multiplier`. The JSON schema of `ProposedProtocolParameters` no longer requires all three parts in any era, so in the TypeScript client they are now optional for Conway proposals too.
 
 #### Fixed
