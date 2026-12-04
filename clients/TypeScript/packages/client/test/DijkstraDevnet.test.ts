@@ -1,9 +1,9 @@
 import { dummyInteractionContext } from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
-import { genesisConfiguration, networkTip, protocolParameters } from '../src/LedgerStateQuery'
+import { genesisConfiguration, governanceProposals, networkTip, protocolParameters } from '../src/LedgerStateQuery'
 import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/MempoolMonitoring'
 import { evaluateTransaction, EvaluationResult, submitTransaction } from '../src/TransactionSubmission'
-import { ProtocolParameters, Transaction } from '@cardano-ogmios/schema'
+import { GovernanceProposalState, ProtocolParameters, Transaction } from '@cardano-ogmios/schema'
 import { execFileSync } from 'child_process'
 import { readFileSync } from 'fs'
 import { inspect } from 'util'
@@ -18,6 +18,8 @@ const genesisFile = process.env.DIJKSTRA_GENESIS
 const plutusTransactionCbor = process.env.DIJKSTRA_PLUTUS_TX_CBOR
 const plutusTransactionId = process.env.DIJKSTRA_PLUTUS_TX_ID
 const plutusBudget = process.env.DIJKSTRA_PLUTUS_BUDGET
+const proposalTransactionCbor = process.env.DIJKSTRA_PROPOSAL_TX_CBOR
+const proposalTransactionId = process.env.DIJKSTRA_PROPOSAL_TX_ID
 
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
@@ -288,5 +290,33 @@ describeOnDevnet('Dijkstra devnet', () => {
     // The script gave the transaction the budget that Ogmios evaluated. The node runs the script with it.
     expect(evaluation).toEqual([{ validator: { purpose: 'spend', index: 0 }, budget: JSON.parse(plutusBudget) }])
     expect(submittedPlutusId).toBe(plutusTransactionId)
+  })
+
+  it('reads a submitted info action among all proposals, and by its reference', async () => {
+    if (proposalTransactionCbor === undefined || proposalTransactionId === undefined) {
+      throw new Error('DIJKSTRA_PROPOSAL_TX_CBOR or DIJKSTRA_PROPOSAL_TX_ID is not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    const reference = { transaction: { id: proposalTransactionId }, index: 0 }
+    const context = await dummyInteractionContext()
+    let byReference: GovernanceProposalState[] | undefined
+    let all: GovernanceProposalState[] | undefined
+    try {
+      await submitTransaction(context, proposalTransactionCbor)
+      // The proposal is in the ledger state once a block has the transaction.
+      for (let attempt = 0; attempt < 300 && byReference?.length !== 1; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 200))
+        byReference = await governanceProposals(context, [reference])
+      }
+      all = await governanceProposals(context)
+    } catch (error) {
+      // The errors of the client have an empty stack, which Jest shows as an empty message.
+      throw new Error(`Submitting or reading the info action failed: ${inspect(error, { depth: null })}`)
+    } finally {
+      context.socket.close()
+    }
+
+    const proposal = expect.objectContaining({ proposal: reference, action: { type: 'information' } })
+    expect(byReference).toEqual([proposal])
+    expect(all).toEqual(expect.arrayContaining([proposal]))
   })
 })

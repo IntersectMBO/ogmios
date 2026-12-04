@@ -9,16 +9,18 @@
 #   Start a local devnet in the Dijkstra era, with Ogmios on it. Build a
 #   transaction with a sub-transaction, but do not submit it. Lock funds at a
 #   PlutusV4 script, and build a transaction that spends them, with the budget
-#   that Ogmios evaluates for it, but do not submit it either. Then run
-#   COMMAND, with DIJKSTRA_TX_CBOR set to the first transaction (in base16),
-#   and DIJKSTRA_TX_ID and DIJKSTRA_SUB_TX_ID set to the ids of both, and
-#   DIJKSTRA_PLUTUS_TX_CBOR and DIJKSTRA_PLUTUS_TX_ID set to the second
+#   that Ogmios evaluates for it, but do not submit it either. Build a third
+#   transaction, which proposes an info action, and do not submit it either.
+#   Then run COMMAND, with DIJKSTRA_TX_CBOR set to the first transaction (in
+#   base16), and DIJKSTRA_TX_ID and DIJKSTRA_SUB_TX_ID set to the ids of both,
+#   and DIJKSTRA_PLUTUS_TX_CBOR and DIJKSTRA_PLUTUS_TX_ID set to the second
 #   transaction and its id, and DIJKSTRA_PLUTUS_BUDGET set to its budget (in
-#   JSON), and DIJKSTRA_PRODUCER_PID set to the process id of the node that
-#   makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set to a file with the
-#   protocol parameters from cardano-cli, and DIJKSTRA_GENESIS set to the
-#   Dijkstra genesis file of the devnet. Ogmios is connected to the other
-#   node, a relay.
+#   JSON), and DIJKSTRA_PROPOSAL_TX_CBOR and DIJKSTRA_PROPOSAL_TX_ID set to the
+#   third transaction and its id, and DIJKSTRA_PRODUCER_PID set to the process
+#   id of the node that makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set
+#   to a file with the protocol parameters from cardano-cli, and
+#   DIJKSTRA_GENESIS set to the Dijkstra genesis file of the devnet. Ogmios is
+#   connected to the other node, a relay.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -223,14 +225,45 @@ DIJKSTRA_PLUTUS_BUDGET=$(jq -n --arg cbor "$(jq -r .cborHex "$WORK/plutus.signed
   | jq -ce '.result[0].budget') || fail "Ogmios did not evaluate the PlutusV4 script"
 spend_locked "$(jq .cpu <<< "$DIJKSTRA_PLUTUS_BUDGET")" "$(jq .memory <<< "$DIJKSTRA_PLUTUS_BUDGET")"
 
+# delegator1 proposes an info action. The deposit goes back to its stake
+# address. Nothing is published at the anchor URL: build-raw does not fetch it.
+DELEGATOR="$WORK/env/stake-delegators/delegator1"
+DELEGATOR_ADDR=$(cardano-cli address build \
+  --payment-verification-key-file "$DELEGATOR/payment.vkey" \
+  --stake-verification-key-file "$DELEGATOR/staking.vkey" \
+  --testnet-magic "$MAGIC")
+PROPOSAL_IN=$(largest_utxo "$DELEGATOR_ADDR")
+DEPOSIT=$(jq .govActionDeposit "$DIJKSTRA_PROTOCOL_PARAMETERS")
+cardano-cli dijkstra governance action create-info \
+  --testnet \
+  --governance-action-deposit "$DEPOSIT" \
+  --deposit-return-stake-verification-key-file "$DELEGATOR/staking.vkey" \
+  --anchor-url https://example.com/info.txt \
+  --anchor-data-hash "$(cardano-cli hash anchor-data --text "An info action from the devnet test")" \
+  --out-file "$WORK/info.action"
+cardano-cli dijkstra transaction build-raw \
+  --tx-in "$PROPOSAL_IN" \
+  --tx-out "$DELEGATOR_ADDR+$(($(lovelace_of "$PROPOSAL_IN") - FEE - DEPOSIT))" \
+  --fee "$FEE" \
+  --proposal-file "$WORK/info.action" \
+  --protocol-params-file "$DIJKSTRA_PROTOCOL_PARAMETERS" \
+  --out-file "$WORK/proposal.body.json"
+cardano-cli dijkstra transaction sign \
+  --tx-body-file "$WORK/proposal.body.json" \
+  --signing-key-file "$DELEGATOR/payment.skey" \
+  --testnet-magic "$MAGIC" \
+  --out-file "$WORK/proposal.signed.json"
+
 DIJKSTRA_SUB_TX_ID=$(cardano-cli dijkstra sub-transaction txid --signed-sub-tx-file "$WORK/sub.signed.json" --output-text)
 DIJKSTRA_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/signed.json" --output-text)
 DIJKSTRA_TX_CBOR=$(jq -r .cborHex "$WORK/signed.json")
 DIJKSTRA_PLUTUS_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/plutus.signed.json" --output-text)
 DIJKSTRA_PLUTUS_TX_CBOR=$(jq -r .cborHex "$WORK/plutus.signed.json")
+DIJKSTRA_PROPOSAL_TX_ID=$(cardano-cli dijkstra transaction txid --tx-file "$WORK/proposal.signed.json" --output-text)
+DIJKSTRA_PROPOSAL_TX_CBOR=$(jq -r .cborHex "$WORK/proposal.signed.json")
 DIJKSTRA_PRODUCER_PID=$(cat "$WORK/env/logs/node1/node.pid")
 DIJKSTRA_GENESIS="$WORK/env/dijkstra-genesis.json"
-export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
-echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID, and transaction $DIJKSTRA_PLUTUS_TX_ID."
+export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PROPOSAL_TX_ID DIJKSTRA_PROPOSAL_TX_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
+echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID, and transactions $DIJKSTRA_PLUTUS_TX_ID and $DIJKSTRA_PROPOSAL_TX_ID."
 
 "$@"
