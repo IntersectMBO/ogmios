@@ -20,6 +20,7 @@ const plutusTransactionId = process.env.DIJKSTRA_PLUTUS_TX_ID
 const plutusBudget = process.env.DIJKSTRA_PLUTUS_BUDGET
 const proposalTransactionCbor = process.env.DIJKSTRA_PROPOSAL_TX_CBOR
 const proposalTransactionId = process.env.DIJKSTRA_PROPOSAL_TX_ID
+const subOutputSpendCbor = process.env.DIJKSTRA_SUB_OUTPUT_SPEND_CBOR
 
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
@@ -132,6 +133,9 @@ describeOnDevnet('Dijkstra devnet', () => {
   // The next block takes the transaction out of the mempool. So the mempool
   // snapshot is taken by acquireMempool() in beforeAll, right after the submission.
   let mempool: MempoolMonitoringClient
+  // For the same reason, a spend of the output of the sub-transaction is
+  // evaluated in beforeAll too. This is the result, or why it failed.
+  let subOutputSpendEvaluation: EvaluationResult[] | string | undefined
 
   beforeAll(async () => {
     if (transactionCbor === undefined || producerPid === undefined) {
@@ -145,6 +149,18 @@ describeOnDevnet('Dijkstra devnet', () => {
       await pause(Number(producerPid))
       submittedId = await submitTransaction(context, transactionCbor)
       await mempool.acquireMempool()
+      // A new connection may not have read the mempool yet, so the evaluation is tried a few times.
+      if (subOutputSpendCbor !== undefined) {
+        for (let attempt = 0; attempt < 10; attempt++) {
+          try {
+            subOutputSpendEvaluation = await evaluateTransaction(context, subOutputSpendCbor)
+            break
+          } catch (error) {
+            subOutputSpendEvaluation = inspect(error, { depth: null })
+            await new Promise(resolve => setTimeout(resolve, 200))
+          }
+        }
+      }
     } catch (error) {
       // The errors of the client have an empty stack, which Jest shows as an empty message.
       throw new Error(`Submitting the transaction or taking the mempool snapshot failed: ${inspect(error, { depth: null })}`)
@@ -160,6 +176,16 @@ describeOnDevnet('Dijkstra devnet', () => {
 
   it('submits a transaction with a sub-transaction', () => {
     expect(submittedId).toBe(transactionId)
+  })
+
+  it('evaluates a spend of the output of a sub-transaction that is only in the mempool', () => {
+    if (subOutputSpendCbor === undefined) {
+      throw new Error('DIJKSTRA_SUB_OUTPUT_SPEND_CBOR is not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    expect(subOutputSpendEvaluation).toEqual([{
+      validator: { purpose: 'spend', index: expect.any(Number) },
+      budget: { memory: expect.any(Number), cpu: expect.any(Number) }
+    }])
   })
 
   it('reads a transaction with a sub-transaction from the mempool', async () => {

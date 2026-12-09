@@ -7,7 +7,7 @@ pre: "<b>6. </b>"
 math: true
 ---
 
-### [Unreleased]
+### [6.15.0] - 2026-12-04
 
 #### Added
 
@@ -42,6 +42,8 @@ math: true
 
 - Bump dependencies to the cardano-ledger, ouroboros-consensus, ouroboros-network and Plutus versions of cardano-node 11.2.3, so `evaluateTransaction` runs scripts with the same Plutus version as the node (1.71).
 
+- The dual container image (`cardano-node-ogmios`) and `docker-compose.yml` now ship with `cardano-node==11.2.3`.
+
 - **⚠️ BREAKING-CHANGE ⚠️**: In the Dijkstra era, the `minFeeReferenceScripts` of a governance proposal only has the parts that the proposal changes: `base`, `range` or `multiplier`. The JSON schema of `ProposedProtocolParameters` no longer requires all three parts in any era, so in the TypeScript client they are now optional for Conway proposals too.
 
 #### Fixed
@@ -75,6 +77,8 @@ math: true
 - `evaluateTransaction` now reads scripts with `"language": "plutus:v4"` in `additionalUtxo`. Before, it refused them.
 
 - `evaluateTransaction` now uses the outputs given in `additionalUtxo` over the outputs that transactions in the mempool create, when both have the same output reference. Before, the mempool outputs won.
+
+- In the Dijkstra era, `evaluateTransaction` now sees the outputs of sub-transactions that are still in the mempool of the node, and treats their inputs as spent. Before, evaluating a spend of such an output failed with "Unknown transaction input" until the transaction was in a block.
 
 - `queryNetwork/genesisConfiguration` for the Conway era now returns `plutusCostModels` (the Plutus V3 cost model) and `minFeeReferenceScripts` in `updatableParameters`. Before, both were missing.
 
