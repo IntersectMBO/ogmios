@@ -16,8 +16,16 @@ import Cardano.Ledger.Mary.Value
     ( MaryValue (..)
     )
 import Ogmios.App.Protocol.TxSubmission
-    ( SomeEvaluationInAnyEra (..)
+    ( ExecutionUnitsEvaluator (..)
+    , SomeEvaluationInAnyEra (..)
     , newEvaluateTransactionResponse
+    , newExecutionUnitsEvaluator
+    )
+import Ogmios.Control.MonadAsync
+    ( MonadAsync (..)
+    )
+import Ogmios.Control.MonadLog
+    ( nullTracer
     )
 import Ogmios.Data.EraTranslation
     ( MultiEraUTxO (..)
@@ -38,6 +46,9 @@ import Cardano.Ledger.Core
 import Cardano.Ledger.Dijkstra.TxBody
     ( subTransactionsTxBodyL
     )
+import Cardano.Slotting.Slot
+    ( SlotNo (..)
+    )
 import Ogmios.Data.Protocol.TxSubmission
     ( Tx
     , TxIn (..)
@@ -52,6 +63,15 @@ import Ouroboros.Consensus.Cardano.Block
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
     ( mkShelleyTx
     )
+import Ouroboros.Network.Protocol.LocalTxMonitor.Client
+    ( LocalTxMonitorClient (..)
+    )
+import GHC.Conc
+    ( BlockReason (..)
+    , ThreadStatus (..)
+    , threadStatus
+    , yield
+    )
 import Ogmios.Prelude hiding
     ( Era
     )
@@ -63,7 +83,9 @@ import Test.Generators
 import Test.Hspec
     ( Spec
     , context
+    , it
     , parallel
+    , shouldReturn
     )
 import Test.Hspec.QuickCheck
     ( prop
@@ -86,6 +108,7 @@ import Test.QuickCheck
 import qualified Data.Map as Map
 import qualified Data.OMap.Strict as OMap
 import qualified Data.Set as Set
+import qualified Ouroboros.Network.Protocol.LocalTxMonitor.Client as LMM
 
 type Tx' = Tx TopTx BabbageEra
 type TxOut' = BabbageTxOut BabbageEra
@@ -104,6 +127,9 @@ spec = parallel $ do
     context "utxoFromMempool" $ do
         prop "keeps earlier outputs when a Dijkstra transaction follows a Conway one" prop_mempool_across_eras
         prop "removes the inputs and adds the outputs of sub-transactions" prop_mempool_sub_transactions
+
+    context "newExecutionUnitsEvaluator" $ do
+        it "waits for the first snapshot of the mempool before reading it" spec_first_mempool_read
 
 prop_merge :: Property
 prop_merge =
@@ -276,3 +302,28 @@ prop_mempool_sub_transactions =
          in case utxoFromMempool mempool of
                 UTxOInDijkstraEra (UTxO u) -> u === expected
                 _ -> counterexample "expected a Dijkstra UTxO" False
+
+spec_first_mempool_read :: IO ()
+spec_first_mempool_read = do
+    (ExecutionUnitsEvaluator{readMempoolM}, _, LocalTxMonitorClient start) <-
+        newExecutionUnitsEvaluator nullTracer
+    let snapshot = do
+            LMM.SendMsgAcquire onAcquired <- start
+            LMM.SendMsgNextTx onFirstTx <- onAcquired (SlotNo 1)
+            LMM.SendMsgNextTx onLastTx <- onFirstTx (Just tx)
+            void (onLastTx Nothing)
+    withAsync readMempoolM $ \firstRead -> do
+        settledStatus firstRead `shouldReturn` ThreadBlocked BlockedOnSTM
+        withAsync snapshot $ \firstSnapshot -> do
+            settledStatus firstSnapshot `shouldReturn` ThreadFinished
+            (length <$> wait firstRead) `shouldReturn` 1
+  where
+    -- The status of a thread once it is done, or waits in an STM transaction.
+    settledStatus :: Async IO a -> IO ThreadStatus
+    settledStatus thread = threadStatus (asyncThreadId thread) >>= \case
+        ThreadRunning -> yield >> settledStatus thread
+        ThreadBlocked reason | reason /= BlockedOnSTM -> yield >> settledStatus thread
+        status -> pure status
+
+    tx :: GenTx (CardanoBlock StandardCrypto)
+    tx = GenTxConway (mkShelleyTx (mkBasicTx mkBasicTxBody :: Tx TopTx ConwayEra))

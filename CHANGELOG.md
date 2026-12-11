@@ -7,6 +7,12 @@ pre: "<b>6. </b>"
 math: true
 ---
 
+### [Unreleased]
+
+#### Fixed
+
+- `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. Before, a request sent right after connecting could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input".
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

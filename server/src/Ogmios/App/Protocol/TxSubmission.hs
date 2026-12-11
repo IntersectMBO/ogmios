@@ -89,6 +89,7 @@ import Ogmios.Control.MonadSTM (
     putTMVar,
     readTQueue,
     takeTMVar,
+    tryTakeTMVar,
  )
 import Ogmios.Data.EraTranslation (
     MostRecentEra,
@@ -330,7 +331,8 @@ newExecutionUnitsEvaluator tr = do
     evaluateExecutionUnitsRequest <- newEmptyTMVarIO
     evaluateExecutionUnitsResponse <- newEmptyTMVarIO
 
-    mempool <- newTMVarIO []
+    -- Empty until the first mempool snapshot is read, and while a new one is read.
+    mempool <- newEmptyTMVarIO
     mempoolSnapshot <- newTVarIO Nothing
     mempoolSnapshotOnLastSubmit <- newTVarIO Nothing
 
@@ -416,7 +418,7 @@ newExecutionUnitsEvaluator tr = do
         clientStAwaitAcquire slot = do
             now <- getMonotonicTimeNSec
             logWith tr $ TxSubmissionLocalMempoolNewSnapshot{atSlot = unSlotNo slot, ns = now}
-            atomically $ void $ takeTMVar mempool
+            atomically $ void $ tryTakeTMVar mempool
             clientStDrain slot now []
 
         clientStDrain :: SlotNo -> Word64 -> [GenTx block] -> m (LMM.ClientStAcquired (GenTxId block) (GenTx block) SlotNo m ())
