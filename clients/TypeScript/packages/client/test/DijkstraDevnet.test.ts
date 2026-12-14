@@ -136,6 +136,8 @@ describeOnDevnet('Dijkstra devnet', () => {
   // For the same reason, a spend of the output of the sub-transaction is
   // evaluated in beforeAll too. This is the result, or why it failed.
   let subOutputSpendEvaluation: EvaluationResult[] | string | undefined
+  // The same spend, evaluated as the first request of each of 10 new connections.
+  const newConnectionEvaluations: (EvaluationResult[] | string)[] = []
 
   beforeAll(async () => {
     if (transactionCbor === undefined || producerPid === undefined) {
@@ -149,8 +151,9 @@ describeOnDevnet('Dijkstra devnet', () => {
       await pause(Number(producerPid))
       submittedId = await submitTransaction(context, transactionCbor)
       await mempool.acquireMempool()
-      // A new connection may not have read the mempool yet, so the evaluation is tried a few times.
       if (subOutputSpendCbor !== undefined) {
+        // Right after a submit, Ogmios can still evaluate with a mempool snapshot taken
+        // just before the transaction got in, so the evaluation is tried a few times.
         for (let attempt = 0; attempt < 10; attempt++) {
           try {
             subOutputSpendEvaluation = await evaluateTransaction(context, subOutputSpendCbor)
@@ -158,6 +161,16 @@ describeOnDevnet('Dijkstra devnet', () => {
           } catch (error) {
             subOutputSpendEvaluation = inspect(error, { depth: null })
             await new Promise(resolve => setTimeout(resolve, 200))
+          }
+        }
+        for (let connection = 0; connection < 10; connection++) {
+          const newContext = await dummyInteractionContext()
+          try {
+            newConnectionEvaluations.push(await evaluateTransaction(newContext, subOutputSpendCbor))
+          } catch (error) {
+            newConnectionEvaluations.push(inspect(error, { depth: null }))
+          } finally {
+            newContext.socket.close()
           }
         }
       }
@@ -186,6 +199,13 @@ describeOnDevnet('Dijkstra devnet', () => {
       validator: { purpose: 'spend', index: expect.any(Number) },
       budget: { memory: expect.any(Number), cpu: expect.any(Number) }
     }])
+  })
+
+  it('evaluates the same spend as the first request of new connections', () => {
+    expect(newConnectionEvaluations).toEqual(Array(10).fill([{
+      validator: { purpose: 'spend', index: expect.any(Number) },
+      budget: { memory: expect.any(Number), cpu: expect.any(Number) }
+    }]))
   })
 
   it('reads a transaction with a sub-transaction from the mempool', async () => {

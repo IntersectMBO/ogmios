@@ -105,7 +105,7 @@ utxo_exists() {
 echo "Starting the devnet in $WORK."
 cardano-testnet create-env --nodes spo,relay --testnet-magic "$MAGIC" --output "$WORK/env" \
   > "$WORK/create-env.log" 2>&1 || fail "cardano-testnet create-env failed"
-# On cardano-node 11.2.3, create-env makes a devnet in the Dijkstra era, at
+# On cardano-node 11.2.4, create-env makes a devnet in the Dijkstra era, at
 # protocol version 12. Take Dijkstra out, and start at protocol version 11, so
 # the devnet stays in Conway. cardano-testnet updates the hash of the changed
 # genesis file when it starts.
