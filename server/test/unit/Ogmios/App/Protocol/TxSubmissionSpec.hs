@@ -129,7 +129,7 @@ spec = parallel $ do
         prop "removes the inputs and adds the outputs of sub-transactions" prop_mempool_sub_transactions
 
     context "newExecutionUnitsEvaluator" $ do
-        it "waits for the first snapshot of the mempool before reading it" spec_first_mempool_read
+        it "waits for the first snapshot of the mempool, then reads each new one" spec_mempool_snapshots
 
 prop_merge :: Property
 prop_merge =
@@ -303,20 +303,28 @@ prop_mempool_sub_transactions =
                 UTxOInDijkstraEra (UTxO u) -> u === expected
                 _ -> counterexample "expected a Dijkstra UTxO" False
 
-spec_first_mempool_read :: IO ()
-spec_first_mempool_read = do
+spec_mempool_snapshots :: IO ()
+spec_mempool_snapshots = do
     (ExecutionUnitsEvaluator{readMempoolM}, _, LocalTxMonitorClient start) <-
         newExecutionUnitsEvaluator nullTracer
     let snapshot = do
             LMM.SendMsgAcquire onAcquired <- start
             LMM.SendMsgNextTx onFirstTx <- onAcquired (SlotNo 1)
             LMM.SendMsgNextTx onLastTx <- onFirstTx (Just tx)
-            void (onLastTx Nothing)
+            LMM.SendMsgAwaitAcquire onNewSnapshot <- onLastTx Nothing
+            pure onNewSnapshot
     withAsync readMempoolM $ \firstRead -> do
         settledStatus firstRead `shouldReturn` ThreadBlocked BlockedOnSTM
         withAsync snapshot $ \firstSnapshot -> do
             settledStatus firstSnapshot `shouldReturn` ThreadFinished
             (length <$> wait firstRead) `shouldReturn` 1
+            onNewSnapshot <- wait firstSnapshot
+            let nextSnapshot = do
+                    LMM.SendMsgNextTx onEmpty <- onNewSnapshot (SlotNo 2)
+                    void (onEmpty Nothing)
+            withAsync nextSnapshot $ \secondSnapshot ->
+                settledStatus secondSnapshot `shouldReturn` ThreadFinished
+            (length <$> readMempoolM) `shouldReturn` 0
   where
     -- The status of a thread once it is done, or waits in an STM transaction.
     settledStatus :: Async IO a -> IO ThreadStatus
