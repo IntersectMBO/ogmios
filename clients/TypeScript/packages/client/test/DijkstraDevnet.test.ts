@@ -152,10 +152,16 @@ describeOnDevnet('Dijkstra devnet', () => {
       submittedId = await submitTransaction(context, transactionCbor)
       await mempool.acquireMempool()
       if (subOutputSpendCbor !== undefined) {
-        try {
-          subOutputSpendEvaluation = await evaluateTransaction(context, subOutputSpendCbor)
-        } catch (error) {
-          subOutputSpendEvaluation = inspect(error, { depth: null })
+        // Right after a submit, Ogmios can still evaluate with a mempool snapshot taken
+        // just before the transaction got in, so the evaluation is tried a few times.
+        for (let attempt = 0; attempt < 10; attempt++) {
+          try {
+            subOutputSpendEvaluation = await evaluateTransaction(context, subOutputSpendCbor)
+            break
+          } catch (error) {
+            subOutputSpendEvaluation = inspect(error, { depth: null })
+            await new Promise(resolve => setTimeout(resolve, 200))
+          }
         }
         for (let connection = 0; connection < 10; connection++) {
           const newContext = await dummyInteractionContext()
