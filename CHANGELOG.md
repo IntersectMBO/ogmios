@@ -11,7 +11,7 @@ math: true
 
 #### Fixed
 
-- `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. Before, a request sent right after connecting could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input".
+- `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. This includes every request sent over HTTP, since Ogmios handles each one on a new connection. Before, such a request could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input". The first request on a connection now waits until Ogmios has read the mempool once.
 
 ### [6.15.0] - 2026-12-04
 
