@@ -439,7 +439,8 @@ data MultiEraPredicateFailure
     -- hard-fork initation or info.
     | UnauthorizedGovernanceAction
 
-    -- Voters credentials must be registered in the ledger state.
+    -- Voters credentials must be registered in the ledger state, and committee
+    -- members must be part of the current committee.
     | UnknownVoters
         { unknownVoters :: [Voter]
         }

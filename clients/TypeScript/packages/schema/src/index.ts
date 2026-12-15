@@ -2235,7 +2235,7 @@ export interface SubmitTransactionFailureReferenceScriptsTooLarge {
   };
 }
 /**
- * Some voters in the transaction are unknown. Voters must correspond to registered credentials present in the ledger. They can possibly be registered in the same block, but it must imperatively happens before they are used for voting. The field 'data.unknownVoters' indicates the credentials that couldn't be mapped to any known voter.
+ * Some voters in the transaction are unknown, or are not part of the current constitutional committee. Voters must correspond to registered credentials present in the ledger. They can possibly be registered in the same block, but it must imperatively happens before they are used for voting. Constitutional committee members can only vote while they are part of the current committee, with the hot credential they authorized. The field 'data.unknownVoters' indicates the voters that couldn't be mapped to any known voter or current committee member.
  */
 export interface SubmitTransactionFailureUnknownVoters {
   code: 3167;

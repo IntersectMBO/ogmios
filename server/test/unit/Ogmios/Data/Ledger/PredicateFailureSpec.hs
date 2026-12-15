@@ -136,6 +136,13 @@ spec = do
             encodeSubmissionErrorMessage (inLedger inConway failure)
                 `shouldBe` invalidParametersUpdateMessage
 
+        specify "votes from committee members who are not part of the committee" $ do
+            let failure = Cn.UnelectedCommitteeVoters (hotCredential :| [])
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` unknownCommitteeVoterError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` unknownVotersMessage
+
     context "Dijkstra POOL failures" $ do
         specify "retirement in the current epoch" $ do
             let failure = Di.StakePoolRetirementWrongEpochPOOL retiringTooEarly retiringTooEarlyLimit
@@ -219,6 +226,13 @@ spec = do
                 `shouldBe` invalidParametersUpdateError
             encodeSubmissionErrorMessage (inLedger inDijkstra failure)
                 `shouldBe` invalidParametersUpdateMessage
+
+        specify "votes from committee members who are not part of the committee" $ do
+            let failure = Di.UnelectedCommitteeVoters (hotCredential :| [])
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` unknownCommitteeVoterError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` unknownVotersMessage
 
     context "JSON schema" $ do
         refs <- runIO $ unsafeReadSchemaRef "ogmios.json#/definitions/SubmitTransactionFailure"
@@ -464,3 +478,30 @@ invalidParametersUpdateMessage =
     \and must not set to zero a parameter that cannot be zero, such as a maximum size or \
     \a deposit. When present, the field 'data.action' contains the governance action of \
     \the invalid proposal."
+
+hotCredential :: Credential HotCommitteeRole
+hotCredential =
+    KeyHashObj (KeyHash "66666666666666666666666666666666666666666666666666666666")
+
+unknownCommitteeVoterError :: Json.Value
+unknownCommitteeVoterError = [aesonQQ|
+    { "code": 3167
+    , "data":
+        { "unknownVoters":
+            [ { "role": "constitutionalCommittee"
+              , "from": "verificationKey"
+              , "id": "66666666666666666666666666666666666666666666666666666666"
+              }
+            ]
+        }
+    }
+|]
+
+unknownVotersMessage :: Json.Value
+unknownVotersMessage =
+    "Some voters in the transaction are unknown, or are not part of the current constitutional \
+    \committee. Voters must correspond to registered credentials present in the ledger. They can \
+    \possibly be registered in the same block, but it must imperatively happens before they are used \
+    \for voting. Constitutional committee members can only vote while they are part of the current \
+    \committee, with the hot credential they authorized. The field 'data.unknownVoters' indicates the \
+    \voters that couldn't be mapped to any known voter or current committee member."

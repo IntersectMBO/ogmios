@@ -23,6 +23,8 @@ math: true
 
 - The message of [`InvalidProtocolParametersUpdate`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3139/InvalidProtocolParametersUpdate) (`code=3139`) now says what makes a proposal invalid since the Conway era: it changes no parameter, or it sets to zero a parameter that cannot be zero. Before, the message only said that the update is reserved to genesis key holders, which is no longer true since the Conway era.
 
+- The message of [`UnknownVoters`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3167/UnknownVoters) (`code=3167`) now also covers votes from constitutional committee members who are not part of the current committee. Before, it only said that the voters were unknown and had to register first, which does not help such a member.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
