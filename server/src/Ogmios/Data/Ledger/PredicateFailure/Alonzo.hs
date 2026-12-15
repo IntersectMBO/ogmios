@@ -179,7 +179,7 @@ encodeUtxosFailure era = \case
     Al.CollectErrors errors ->
         pickPredicateFailure (encodeCollectErrors era (toList errors))
     Al.UpdateFailure{} ->
-        InvalidProtocolParametersUpdate
+        InvalidProtocolParametersUpdate Nothing
 
 encodeCollectErrors
     :: forall era.

@@ -19,12 +19,16 @@ import Cardano.Ledger.BaseTypes
     ( EpochNo (..)
     , Mismatch (..)
     , Network (..)
+    , StrictMaybe (..)
     )
 import Cardano.Ledger.Coin
     ( Coin (..)
     )
 import Cardano.Ledger.Conway
     ( ApplyTxError (ConwayApplyTxError)
+    )
+import Cardano.Ledger.Conway.Governance
+    ( GovAction (..)
     )
 import Cardano.Ledger.Credential
     ( Credential (..)
@@ -60,8 +64,16 @@ import Ouroboros.Consensus.Cardano.Block
 import Test.Hspec
     ( Spec
     , context
+    , runIO
     , shouldBe
     , specify
+    )
+import Test.Hspec.Json.Schema
+    ( prop_validateToJSON
+    , unsafeReadSchemaRef
+    )
+import Test.QuickCheck
+    ( withNumTests
     )
 
 import qualified Cardano.Ledger.Conway.Rules as Cn
@@ -115,6 +127,14 @@ spec = do
                 `shouldBe` treasuryValueMismatchError
             encodeSubmissionErrorMessage (inLedger inConway failure)
                 `shouldBe` treasuryValueMismatchMessage
+
+    context "Conway GOV failures" $ do
+        specify "protocol parameters update that changes nothing" $ do
+            let failure = Cn.MalformedProposal emptyParameterChange
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` invalidParametersUpdateError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` invalidParametersUpdateMessage
 
     context "Dijkstra POOL failures" $ do
         specify "retirement in the current epoch" $ do
@@ -192,6 +212,24 @@ spec = do
             encodeSubmissionErrorMessage (inLedger inDijkstra failure)
                 `shouldBe` treasuryValueMismatchMessage
 
+    context "Dijkstra GOV failures" $ do
+        specify "protocol parameters update that changes nothing" $ do
+            let failure = Di.MalformedProposal emptyParameterChange
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` invalidParametersUpdateError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` invalidParametersUpdateMessage
+
+    context "JSON schema" $ do
+        refs <- runIO $ unsafeReadSchemaRef "ogmios.json#/definitions/SubmitTransactionFailure"
+        let matchesSchema = withNumTests 1 . prop_validateToJSON encodeWholeSubmissionError refs
+
+        specify "InvalidProtocolParametersUpdate, with the proposal" $
+            matchesSchema (inLedger inConway (Cn.MalformedProposal emptyParameterChange))
+
+        specify "InvalidProtocolParametersUpdate, with the proposal, in Dijkstra" $
+            matchesSchema (inLedger inDijkstra (Di.MalformedProposal emptyParameterChange))
+
 --
 -- Helpers
 --
@@ -222,6 +260,15 @@ encodeSubmissionErrorMessage =
     encodeMessage :: Rpc.FaultCode -> String -> Maybe Json -> Json
     encodeMessage _code message _details =
         Encoding.string message
+
+-- | The whole error, with its message.
+encodeWholeSubmissionError :: SubmitTransactionError Block -> Json.Value
+encodeWholeSubmissionError =
+    inefficientEncodingToValue . encodeSubmitTransactionError encodeFault
+  where
+    encodeFault :: Rpc.FaultCode -> String -> Maybe Json -> Json
+    encodeFault code message details =
+        Encoding.pairs $ "code" .= code <> "message" .= message <> foldMap (Encoding.pair "data") details
 
 --
 -- Fixtures
@@ -390,3 +437,30 @@ treasuryValueMismatchMessage =
     \boundary. The field 'data.providedWithdrawal' indicates the value declared in \
     \the transaction, whereas 'data.computedWithdrawal' is the value of the treasury \
     \as known by the ledger."
+
+-- A protocol parameters update that changes nothing.
+emptyParameterChange :: Ledger.EraPParams era => GovAction era
+emptyParameterChange =
+    ParameterChange SNothing Ledger.emptyPParamsUpdate SNothing
+
+invalidParametersUpdateError :: Json.Value
+invalidParametersUpdateError = [aesonQQ|
+    { "code": 3139
+    , "data":
+        { "action":
+            { "type": "protocolParametersUpdate"
+            , "parameters": {}
+            , "guardrails": null
+            }
+        }
+    }
+|]
+
+invalidParametersUpdateMessage :: Json.Value
+invalidParametersUpdateMessage =
+    "The transaction contains an invalid or unauthorized protocol parameters update. \
+    \Before the Conway era, this operation is reserved to genesis key holders. Since \
+    \the Conway era, a protocol parameters update must change at least one parameter, \
+    \and must not set to zero a parameter that cannot be zero, such as a maximum size or \
+    \a deposit. When present, the field 'data.action' contains the governance action of \
+    \the invalid proposal."

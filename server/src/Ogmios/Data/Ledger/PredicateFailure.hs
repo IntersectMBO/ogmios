@@ -32,6 +32,7 @@ module Ogmios.Data.Ledger.PredicateFailure
     , ScriptPurposeItemInAnyEra (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ContextErrorInAnyEra (..)
+    , GovActionInAnyEra (..)
     , SlotNo (..)
     , TagMismatchDescription (..)
     , TxIn (..)
@@ -116,6 +117,7 @@ import Data.Foldable
 import Ogmios.Data.Ledger
     ( ContextErrorInAnyEra (..)
     , DiscriminatedEntities (..)
+    , GovActionInAnyEra (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ScriptPurposeItemInAnyEra (..)
     , TxOutInAnyEra (..)
@@ -449,10 +451,14 @@ data MultiEraPredicateFailure
     -- Rule → PPUP
     ---------------------------------------------------------------------------
 
-    -- A protocol param update must be proposed by one of the genesis key, must
-    -- be voted in a specific epoch and must always increase the protocol major
-    -- or minor version.
+    -- Before Conway, a protocol param update must be proposed by one of the
+    -- genesis key, must be voted in a specific epoch and must always increase the
+    -- protocol major or minor version. Since Conway, a protocol parameters update
+    -- proposal must change at least one parameter, and must not set to zero a
+    -- parameter that cannot be zero; 'invalidAction' is then the proposed action.
     | InvalidProtocolParametersUpdate
+        { invalidAction :: Maybe GovActionInAnyEra
+        }
 
     ---------------------------------------------------------------------------
     -- Rule → DELEGS

@@ -1923,11 +1923,22 @@ export interface SubmitTransactionFailureUnknownGovernanceProposals {
   };
 }
 /**
- * The transaction contains an invalid or unauthorized protocol parameters update. This operation is reserved to genesis key holders.
+ * The transaction contains an invalid or unauthorized protocol parameters update. Before the Conway era, this operation is reserved to genesis key holders. Since the Conway era, a protocol parameters update must change at least one parameter, and must not set to zero a parameter that cannot be zero, such as a maximum size or a deposit. When present, the field 'data.action' contains the governance action of the invalid proposal.
  */
 export interface SubmitTransactionFailureInvalidProtocolParametersUpdate {
   code: 3139;
   message: string;
+  data?: {
+    action:
+      | GovernanceActionProtocolParametersUpdate
+      | GovernanceActionHardForkInitiation
+      | GovernanceActionTreasuryTransfer
+      | GovernanceActionTreasuryWithdrawals
+      | GovernanceActionConstitutionalCommittee
+      | GovernanceActionConstitution
+      | GovernanceActionNoConfidence
+      | GovernanceActionInformation;
+  };
 }
 /**
  * The transaction references an unknown stake pool as a target for delegation or update. Double-check the pool id mentioned in 'data.unknownStakePool'. Note also that order in which transactions are submitted matters; if you're trying to register a pool and delegate to it in one go, make sure to submit transactions in the right order.

@@ -90,4 +90,4 @@ encodeUtxoFailure era = \case
         let culpritOutputs = (\out -> TxOutInAnyEra (era, out)) <$> toList outs in
         BootstrapAddressAttributesTooLarge { culpritOutputs }
     Al.UpdateFailure{} ->
-        InvalidProtocolParametersUpdate
+        InvalidProtocolParametersUpdate Nothing

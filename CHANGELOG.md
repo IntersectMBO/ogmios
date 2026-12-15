@@ -9,6 +9,10 @@ math: true
 
 ### [Unreleased]
 
+#### Added
+
+- [`InvalidProtocolParametersUpdate`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3139/InvalidProtocolParametersUpdate) (`code=3139`) has a new optional field, `data.action`, with the governance action of the invalid proposal (Conway and Dijkstra eras).
+
 #### Fixed
 
 - `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. This includes every request sent over HTTP, since Ogmios handles each one on a new connection. Before, such a request could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input". The first request on a connection now waits until Ogmios has read the mempool once.
@@ -16,6 +20,8 @@ math: true
 - A vote delegation to a delegate representative that is not registered now gets [`DRepNotRegistered`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3153/DRepNotRegistered) (`code=3153`), and `data.unknownDelegateRepresentative` gives the delegate representative. Before, it got [`UnknownCredential`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3146/UnknownCredential) (`code=3146`), which gave the credential of the delegate representative as an unknown stake credential.
 
 - The message of [`TreasuryWithdrawalMismatch`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3158/TreasuryWithdrawalMismatch) (`code=3158`) now says what fails: the current treasury value that the transaction declares (`treasury.value`) is not the treasury in the ledger. Before, it said that the transaction was trying to withdraw more funds than a governance action allows. The error keeps its name and its fields: `data.providedWithdrawal` is the declared value, and `data.computedWithdrawal` the treasury in the ledger.
+
+- The message of [`InvalidProtocolParametersUpdate`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3139/InvalidProtocolParametersUpdate) (`code=3139`) now says what makes a proposal invalid since the Conway era: it changes no parameter, or it sets to zero a parameter that cannot be zero. Before, the message only said that the update is reserved to genesis key holders, which is no longer true since the Conway era.
 
 ### [6.15.0] - 2026-12-04
 

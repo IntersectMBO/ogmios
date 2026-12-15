@@ -19,6 +19,7 @@ import Ogmios.Data.Ledger.PredicateFailure
     ( AccountBalanceInterval (..)
     , BalanceSnapshot (..)
     , ContextErrorInAnyEra (..)
+    , GovActionInAnyEra (..)
     , MultiEraPredicateFailure (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ScriptPurposeItemInAnyEra (..)
@@ -599,11 +600,15 @@ encodePredicateFailure reject = \case
                 )
             )
 
-    InvalidProtocolParametersUpdate ->
+    InvalidProtocolParametersUpdate { invalidAction } ->
         reject (predicateFailureCode 39)
-            "The transaction contains an invalid or unauthorized protocol parameters update. This \
-            \operation is reserved to genesis key holders."
-            Nothing
+            "The transaction contains an invalid or unauthorized protocol parameters update. \
+            \Before the Conway era, this operation is reserved to genesis key holders. Since \
+            \the Conway era, a protocol parameters update must change at least one parameter, \
+            \and must not set to zero a parameter that cannot be zero, such as a maximum size or \
+            \a deposit. When present, the field 'data.action' contains the governance action of \
+            \the invalid proposal."
+            (encodeObject . ("action" .=) . encodeGovActionInAnyEra <$> invalidAction)
 
     UnknownStakePool { poolId } ->
         reject (predicateFailureCode 40)
@@ -1236,6 +1241,15 @@ encodeContextErrorInAnyEra = \case
         Conway.encodeContextError err
     ContextErrorInAnyEra (ShelleyBasedEraDijkstra, err) ->
         Dijkstra.encodeContextError err
+
+encodeGovActionInAnyEra
+    :: GovActionInAnyEra
+    -> Json
+encodeGovActionInAnyEra = \case
+    GovActionInAnyEra (ShelleyBasedEraConway, action) ->
+        Conway.encodeGovAction action
+    GovActionInAnyEra (ShelleyBasedEraDijkstra, action) ->
+        Dijkstra.encodeGovAction action
 
 encodeDiscriminatedEntities
     :: DiscriminatedEntities
