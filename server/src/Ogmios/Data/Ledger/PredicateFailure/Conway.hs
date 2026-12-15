@@ -6,9 +6,6 @@ module Ogmios.Data.Ledger.PredicateFailure.Conway where
 
 import Ogmios.Prelude
 
-import Cardano.Ledger.Keys
-    ( HasKeyRole (coerceKeyRole)
-    )
 import Data.Maybe.Strict
     ( StrictMaybe (..)
     )
@@ -227,8 +224,8 @@ encodeDelegFailure = \case
         StakeCredentialNotRegistered { unknownCredential }
     Cn.StakeKeyHasNonZeroAccountBalanceDELEG rewardAccountBalance ->
         RewardAccountNotEmpty { rewardAccountBalance }
-    Cn.DelegateeDRepNotRegisteredDELEG (coerceKeyRole -> unknownCredential) ->
-        StakeCredentialNotRegistered { unknownCredential }
+    Cn.DelegateeDRepNotRegisteredDELEG unknownDelegateRepresentative ->
+        DRepNotRegistered { unknownDelegateRepresentative }
     Cn.DelegateeStakePoolNotRegisteredDELEG poolId ->
         UnknownStakePool poolId
     Cn.DepositIncorrectDELEG (Mismatch providedDeposit expectedDeposit) ->

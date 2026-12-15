@@ -102,6 +102,12 @@ spec = do
             encodeSubmissionError (inConway $ pure failure)
                 `shouldBe` partialWithdrawalError
 
+    context "Conway DELEG failures" $ do
+        specify "vote delegation to an unregistered DRep" $ do
+            let failure = Cn.DelegateeDRepNotRegisteredDELEG drepCredential
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` unknownDRepError
+
     context "Dijkstra POOL failures" $ do
         specify "retirement in the current epoch" $ do
             let failure = Di.StakePoolRetirementWrongEpochPOOL retiringTooEarly retiringTooEarlyLimit
@@ -156,6 +162,12 @@ spec = do
             let failure = Di.WithdrawalAmountsExceedingOriginalBalance (NEMap.singleton accountA excessiveWithdrawal)
             encodeSubmissionError (inLedger inDijkstra failure)
                 `shouldBe` excessiveWithdrawalError
+
+    context "Conway DELEG failures, through Dijkstra" $ do
+        specify "vote delegation to an unregistered DRep" $ do
+            let failure = Cn.DelegateeDRepNotRegisteredDELEG drepCredential
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` unknownDRepError
 
 --
 -- Helpers
@@ -303,6 +315,23 @@ excessiveWithdrawalError = [aesonQQ|
               , "balance": { "ada": { "lovelace": 10 } }
               }
             ]
+        }
+    }
+|]
+
+drepCredential :: Credential DRepRole
+drepCredential =
+    KeyHashObj (KeyHash "55555555555555555555555555555555555555555555555555555555")
+
+unknownDRepError :: Json.Value
+unknownDRepError = [aesonQQ|
+    { "code": 3153
+    , "data":
+        { "unknownDelegateRepresentative":
+            { "type": "registered"
+            , "from": "verificationKey"
+            , "id": "55555555555555555555555555555555555555555555555555555555"
+            }
         }
     }
 |]

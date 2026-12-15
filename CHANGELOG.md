@@ -13,6 +13,8 @@ math: true
 
 - `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. This includes every request sent over HTTP, since Ogmios handles each one on a new connection. Before, such a request could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input". The first request on a connection now waits until Ogmios has read the mempool once.
 
+- A vote delegation to a delegate representative that is not registered now gets [`DRepNotRegistered`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3153/DRepNotRegistered) (`code=3153`), and `data.unknownDelegateRepresentative` gives the delegate representative. Before, it got [`UnknownCredential`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3146/UnknownCredential) (`code=3146`), which gave the credential of the delegate representative as an unknown stake credential.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
