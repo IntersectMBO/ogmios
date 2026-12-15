@@ -548,8 +548,8 @@ data MultiEraPredicateFailure
         { marginalizedCredentials :: Set (KeyHash Staking)
         }
 
-    -- Trying to withdraw from the treasury an amount different from the one
-    -- specified.
+    -- The current treasury value declared in the transaction must match the
+    -- treasury in the ledger.
     | TreasuryWithdrawalMismatch
         { providedWithdrawal :: Coin
         , computedWithdrawal :: Coin

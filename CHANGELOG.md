@@ -15,6 +15,8 @@ math: true
 
 - A vote delegation to a delegate representative that is not registered now gets [`DRepNotRegistered`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3153/DRepNotRegistered) (`code=3153`), and `data.unknownDelegateRepresentative` gives the delegate representative. Before, it got [`UnknownCredential`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3146/UnknownCredential) (`code=3146`), which gave the credential of the delegate representative as an unknown stake credential.
 
+- The message of [`TreasuryWithdrawalMismatch`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3158/TreasuryWithdrawalMismatch) (`code=3158`) now says what fails: the current treasury value that the transaction declares (`treasury.value`) is not the treasury in the ledger. Before, it said that the transaction was trying to withdraw more funds than a governance action allows. The error keeps its name and its fields: `data.providedWithdrawal` is the declared value, and `data.computedWithdrawal` the treasury in the ledger.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

@@ -108,6 +108,14 @@ spec = do
             encodeSubmissionError (inLedger inConway failure)
                 `shouldBe` unknownDRepError
 
+    context "Conway LEDGER failures" $ do
+        specify "current treasury value that is not the treasury" $ do
+            let failure = Cn.ConwayTreasuryValueMismatch treasuryValueMismatch
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` treasuryValueMismatchMessage
+
     context "Dijkstra POOL failures" $ do
         specify "retirement in the current epoch" $ do
             let failure = Di.StakePoolRetirementWrongEpochPOOL retiringTooEarly retiringTooEarlyLimit
@@ -169,6 +177,21 @@ spec = do
             encodeSubmissionError (inLedger inDijkstra failure)
                 `shouldBe` unknownDRepError
 
+    context "Dijkstra LEDGER failures" $ do
+        specify "current treasury value that is not the treasury" $ do
+            let failure = Di.DijkstraTreasuryValueMismatch treasuryValueMismatch
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchMessage
+
+        specify "current treasury value that is not the treasury, in a sub-transaction" $ do
+            let failure = Di.SubLedgerFailure (Di.SubTreasuryValueMismatch treasuryValueMismatch)
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchMessage
+
 --
 -- Helpers
 --
@@ -190,6 +213,15 @@ encodeSubmissionError =
     encodeCodeAndData :: Rpc.FaultCode -> String -> Maybe Json -> Json
     encodeCodeAndData code _message details =
         Encoding.pairs $ "code" .= code <> foldMap (Encoding.pair "data") details
+
+-- | Keep only the message.
+encodeSubmissionErrorMessage :: SubmitTransactionError Block -> Json.Value
+encodeSubmissionErrorMessage =
+    inefficientEncodingToValue . encodeSubmitTransactionError encodeMessage
+  where
+    encodeMessage :: Rpc.FaultCode -> String -> Maybe Json -> Json
+    encodeMessage _code message _details =
+        Encoding.string message
 
 --
 -- Fixtures
@@ -335,3 +367,26 @@ unknownDRepError = [aesonQQ|
         }
     }
 |]
+
+treasuryValueMismatch :: Mismatch r Coin
+treasuryValueMismatch =
+    Mismatch { mismatchSupplied = Coin 1, mismatchExpected = Coin 7 }
+
+treasuryValueMismatchError :: Json.Value
+treasuryValueMismatchError = [aesonQQ|
+    { "code": 3158
+    , "data":
+        { "providedWithdrawal": { "ada": { "lovelace": 1 } }
+        , "computedWithdrawal": { "ada": { "lovelace": 7 } }
+        }
+    }
+|]
+
+treasuryValueMismatchMessage :: Json.Value
+treasuryValueMismatchMessage =
+    "The transaction declares a current treasury value, in 'treasury.value', that \
+    \doesn't match the treasury in the ledger. This field is optional; when present, \
+    \it must be the exact value of the treasury, which can change at every epoch \
+    \boundary. The field 'data.providedWithdrawal' indicates the value declared in \
+    \the transaction, whereas 'data.computedWithdrawal' is the value of the treasury \
+    \as known by the ledger."

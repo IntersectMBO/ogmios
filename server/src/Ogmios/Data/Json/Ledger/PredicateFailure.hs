@@ -837,10 +837,12 @@ encodePredicateFailure reject = \case
 
     TreasuryWithdrawalMismatch { providedWithdrawal, computedWithdrawal } ->
         reject (predicateFailureCode 58)
-            "The transaction is trying to withdraw more funds than specified in a \
-            \governance action! The field 'data.providedWithdrawal' indicates the \
-            \amount specified in the transaction, whereas 'data.computedWithdrawal' \
-            \is the actual amount as computed by the ledger."
+            "The transaction declares a current treasury value, in 'treasury.value', that \
+            \doesn't match the treasury in the ledger. This field is optional; when present, \
+            \it must be the exact value of the treasury, which can change at every epoch \
+            \boundary. The field 'data.providedWithdrawal' indicates the value declared in \
+            \the transaction, whereas 'data.computedWithdrawal' is the value of the treasury \
+            \as known by the ledger."
             (pure $ encodeObject
                 ( "computedWithdrawal" .=
                     encodeCoin computedWithdrawal
