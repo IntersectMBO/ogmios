@@ -7,11 +7,12 @@ import {
   GenesisConway,
   GenesisDijkstra,
   GenesisShelley,
-  EraWithGenesis
+  EraWithGenesis,
+  QueryNetworkGenesisConfigurationResponse
 } from '@cardano-ogmios/schema'
 
 type Request = Ogmios['QueryNetworkGenesisConfiguration']
-type Response = Ogmios['QueryNetworkGenesisConfigurationResponse']
+type Response = QueryNetworkGenesisConfigurationResponse
 
 /**
  * Get the genesis configuration of a specific era with configuration.

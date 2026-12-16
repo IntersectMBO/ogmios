@@ -472,7 +472,7 @@ export interface Ogmios {
   QueryNetworkBlockHeight: QueryNetworkBlockHeight;
   QueryNetworkBlockHeightResponse: QueryNetworkBlockHeightResponse;
   QueryNetworkGenesisConfiguration: QueryNetworkGenesisConfiguration;
-  QueryNetworkGenesisConfigurationResponse: QueryNetworkGenesisConfigurationResponse;
+  QueryNetworkGenesisConfigurationResponse: QueryNetworkGenesisConfigurationResponse | QueryNetworkInvalidGenesis;
   QueryNetworkInvalidGenesis?: QueryNetworkInvalidGenesis;
   QueryNetworkStartTime: QueryNetworkStartTime;
   QueryNetworkStartTimeResponse: QueryNetworkStartTimeResponse;
@@ -3390,25 +3390,7 @@ export interface QueryNetworkGenesisConfiguration {
 export interface QueryNetworkGenesisConfigurationResponse {
   jsonrpc: "2.0";
   method: "queryNetwork/genesisConfiguration";
-  result:
-    | QueryNetworkInvalidGenesis
-    | (GenesisByron | GenesisShelley | GenesisAlonzo | GenesisConway | GenesisDijkstra);
-  id?: unknown;
-}
-export interface QueryNetworkInvalidGenesis {
-  jsonrpc: "2.0";
-  method: "queryNetwork/genesisConfiguration";
-  /**
-   * Something went wrong (e.g. misconfiguration) in reading genesis file for the latest era.
-   */
-  error?: {
-    code: 2004;
-    message: string;
-    /**
-     * A reason for the failure.
-     */
-    data: string;
-  };
+  result: GenesisByron | GenesisShelley | GenesisAlonzo | GenesisConway | GenesisDijkstra;
   id?: unknown;
 }
 /**
@@ -3559,6 +3541,22 @@ export interface GenesisDijkstra {
     referenceInputsCostPerMultiAssetPolicy: ValueAdaOnly;
     referenceInputsCostPerDatumByte: UInt64;
   };
+}
+export interface QueryNetworkInvalidGenesis {
+  jsonrpc: "2.0";
+  method: "queryNetwork/genesisConfiguration";
+  /**
+   * Something went wrong (e.g. misconfiguration) in reading genesis file for the latest era.
+   */
+  error: {
+    code: 2004;
+    message: string;
+    /**
+     * A reason for the failure.
+     */
+    data: string;
+  };
+  id?: unknown;
 }
 /**
  * Query the network start time.

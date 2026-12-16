@@ -2049,23 +2049,22 @@
     }
 
   , "QueryNetworkGenesisConfigurationResponse":
-    { "title": "QueryNetworkGenesisConfigurationResponse"
-    , "type": "object"
-    , "required": [ "jsonrpc", "method", "result" ]
-    , "additionalProperties": false
-    , "properties":
-      { "jsonrpc":
-        { "type": "string"
-        , "enum": [ "2.0" ]
-        }
-      , "method":
-        { "type": "string"
-        , "enum": [ "queryNetwork/genesisConfiguration" ]
-        }
-      , "result":
-        { "oneOf":
-          [ { "$ref": "ogmios.json#/properties/QueryNetworkInvalidGenesis" }
-          , { "oneOf":
+    { "oneOf":
+      [ { "title": "QueryNetworkGenesisConfigurationResponse"
+        , "type": "object"
+        , "required": [ "jsonrpc", "method", "result" ]
+        , "additionalProperties": false
+        , "properties":
+          { "jsonrpc":
+            { "type": "string"
+            , "enum": [ "2.0" ]
+            }
+          , "method":
+            { "type": "string"
+            , "enum": [ "queryNetwork/genesisConfiguration" ]
+            }
+          , "result":
+            { "oneOf":
               [ { "$ref": "cardano.json#/definitions/Genesis<Byron>" }
               , { "$ref": "cardano.json#/definitions/Genesis<Shelley>" }
               , { "$ref": "cardano.json#/definitions/Genesis<Alonzo>"}
@@ -2073,18 +2072,19 @@
               , { "$ref": "cardano.json#/definitions/Genesis<Dijkstra>"}
               ]
             }
-          ]
+          , "id":
+            { "description": "Any value that was set by a client request in the 'id' field."
+            }
+          }
         }
-      , "id":
-        { "description": "Any value that was set by a client request in the 'id' field."
-        }
-      }
+      , { "$ref": "ogmios.json#/properties/QueryNetworkInvalidGenesis" }
+      ]
     }
 
   , "QueryNetworkInvalidGenesis":
     { "title": "QueryNetworkInvalidGenesis"
     , "type": "object"
-    , "required": [ "jsonrpc", "method", "result" ]
+    , "required": [ "jsonrpc", "method", "error" ]
     , "additionalProperties": false
     , "properties":
       { "jsonrpc":

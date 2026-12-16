@@ -33,6 +33,8 @@ math: true
 
 - The JSON schema of the Byron genesis configuration now matches what Ogmios sends. The verification keys of `genesisDelegations` are 64 bytes long (with the chain code), and the Byron protocol parameters are in `updatableParameters`. Before, the schema required a `protocolParameters` field that Ogmios never sends, so no answer could match it. The verification keys of the delegation certificates in Byron blocks are 64 bytes long as well. In the TypeScript client, `updatableParameters` of `GenesisByron` is now required, with the type `BootstrapProtocolParameters`.
 
+- The JSON schema of `queryNetwork/genesisConfiguration` now describes error 2004 (`QueryNetworkInvalidGenesis`) as an answer with `error` instead of `result`. Before, the schema put the error inside `result`, and required `result` in the error too, so no answer with error 2004 could match it. In the TypeScript client, `Ogmios['QueryNetworkGenesisConfigurationResponse']` is now the union of a successful answer and `QueryNetworkInvalidGenesis`, like the answers of the other queries.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
