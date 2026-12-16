@@ -18,6 +18,21 @@ export const dummyInteractionContext = async (
   )
 }
 
+// Why answers on the connections of checkedInteractionContext do not match the JSON schema.
+export const schemaMismatches: string[] = []
+
+// Like dummyInteractionContext, and every answer on the connection is checked against the JSON schema.
+export const checkedInteractionContext = async (connection?: ConnectionConfig) => {
+  const context = await dummyInteractionContext(connection)
+  context.socket.on('message', (data: string) => {
+    const mismatch = schemaMismatch(JSON.parse(data))
+    if (mismatch !== undefined) {
+      schemaMismatches.push(mismatch)
+    }
+  })
+  return context
+}
+
 // A standard draft-07 validator, with the JSON schema of Ogmios. The schema files name their
 // draft with an https URL, which ajv does not know, so ajv does not check the schema itself.
 const ajv = new Ajv({ strict: false, validateSchema: false, validateFormats: false })
