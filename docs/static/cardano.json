@@ -2648,8 +2648,14 @@
   , "RewardTransfer":
     { "title": "RewardTransfer"
     , "type": "object"
+    , "description": "Keys are stake addresses, or stake credentials in the MIR certificates of eras before Conway."
     , "additionalProperties": { "$ref": "cardano.json#/definitions/Value<Delta>" }
-    , "propertyNames": { "$ref": "cardano.json#/definitions/RewardAccount" }
+    , "propertyNames":
+      { "anyOf":
+        [ { "$ref": "cardano.json#/definitions/RewardAccount" }
+        , { "pattern": "^[0-9a-f]{56}$" }
+        ]
+      }
     , "examples":
       [ { "stake1ux7pt9adw8z46tgqn2f8fvurrhk325gcm4mf75mkmmxpx6gae9mzv": { "ada": { "lovelace": 123456789 } }
         }

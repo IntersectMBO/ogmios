@@ -35,6 +35,8 @@ math: true
 
 - The JSON schema of `queryNetwork/genesisConfiguration` now describes error 2004 (`QueryNetworkInvalidGenesis`) as an answer with `error` instead of `result`. Before, the schema put the error inside `result`, and required `result` in the error too, so no answer with error 2004 could match it. In the TypeScript client, `Ogmios['QueryNetworkGenesisConfigurationResponse']` is now the union of a successful answer and `QueryNetworkInvalidGenesis`, like the answers of the other queries.
 
+- The JSON schema of the `withdrawals` of a `treasuryWithdrawals` governance action accepts stake credentials again, next to stake addresses. Ogmios gives stake credentials for the MIR certificates of the eras before Conway. Since 6.15.0, the schema accepted only stake addresses.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

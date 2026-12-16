@@ -1109,6 +1109,9 @@ export interface GovernanceActionTreasuryWithdrawals {
     hash: DigestBlake2B224;
   };
 }
+/**
+ * Keys are stake addresses, or stake credentials in the MIR certificates of eras before Conway.
+ */
 export interface RewardTransfer {
   [k: string]: ValueDelta;
 }
