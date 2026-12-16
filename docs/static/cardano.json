@@ -343,7 +343,7 @@
         , "additionalProperties": false
         , "required": [ "verificationKey" ]
         , "properties":
-          { "verificationKey": { "$ref": "cardano.json#/definitions/VerificationKey" }
+          { "verificationKey": { "$ref": "cardano.json#/definitions/ExtendedVerificationKey" }
           }
         }
       , "delegate":
@@ -351,7 +351,7 @@
         , "additionalProperties": false
         , "required": [ "verificationKey" ]
         , "properties":
-          { "verificationKey": { "$ref": "cardano.json#/definitions/VerificationKey" }
+          { "verificationKey": { "$ref": "cardano.json#/definitions/ExtendedVerificationKey" }
           }
         }
       }
@@ -1194,7 +1194,7 @@
       , "initialVouchers"
       , "securityParameter"
       , "networkMagic"
-      , "protocolParameters"
+      , "updatableParameters"
       ]
     , "properties":
       { "era":
@@ -1223,7 +1223,7 @@
         }
       , "securityParameter": { "$ref": "cardano.json#/definitions/UInt64" }
       , "networkMagic": { "$ref": "cardano.json#/definitions/NetworkMagic" }
-      , "updatableParameters": { "$ref": "cardano.json#/definitions/ProtocolParameters" }
+      , "updatableParameters": { "$ref": "cardano.json#/definitions/BootstrapProtocolParameters" }
       }
     }
 

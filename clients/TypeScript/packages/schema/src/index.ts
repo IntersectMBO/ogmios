@@ -1328,10 +1328,10 @@ export interface SubTransaction {
  */
 export interface BootstrapOperationalCertificate {
   issuer: {
-    verificationKey: VerificationKey;
+    verificationKey: ExtendedVerificationKey;
   };
   delegate: {
-    verificationKey: VerificationKey;
+    verificationKey: ExtendedVerificationKey;
   };
 }
 export interface SoftwareVersion {
@@ -3429,7 +3429,7 @@ export interface GenesisByron {
   };
   securityParameter: UInt64;
   networkMagic: NetworkMagic;
-  updatableParameters?: ProtocolParameters;
+  updatableParameters: BootstrapProtocolParameters;
 }
 /**
  * A Shelley genesis configuration, with information used to bootstrap the era. Some parameters are also updatable across the era.

@@ -31,6 +31,8 @@ math: true
 
 - The JSON schema of `queryLedgerState/projectedRewards` now expects stake pool ids in bech32 (`pool1…`), as Ogmios sends them. Before, it expected hex ids, so standard JSON-schema validators rejected every answer with a stake pool.
 
+- The JSON schema of the Byron genesis configuration now matches what Ogmios sends. The verification keys of `genesisDelegations` are 64 bytes long (with the chain code), and the Byron protocol parameters are in `updatableParameters`. Before, the schema required a `protocolParameters` field that Ogmios never sends, so no answer could match it. The verification keys of the delegation certificates in Byron blocks are 64 bytes long as well. In the TypeScript client, `updatableParameters` of `GenesisByron` is now required, with the type `BootstrapProtocolParameters`.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
