@@ -29,6 +29,8 @@ math: true
 
 - The JSON schema of `Value` now allows the key `ada` next to the policy ids. Before, standard JSON-schema validators rejected every value, and so every answer with a UTxO or a transaction output.
 
+- The JSON schema of `queryLedgerState/projectedRewards` now expects stake pool ids in bech32 (`pool1…`), as Ogmios sends them. Before, it expected hex ids, so standard JSON-schema validators rejected every answer with a stake pool.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

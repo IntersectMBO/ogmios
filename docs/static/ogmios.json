@@ -2865,7 +2865,7 @@
     , "propertyNames": { "pattern": "^[0-9]+|[0-9a-f]+$" }
     , "additionalProperties":
       { "type": "object"
-      , "propertyNames": { "contentEncoding": "bech32", "pattern": "^[0-9a-f]+$" }
+      , "propertyNames": { "$ref": "cardano.json#/definitions/StakePoolId" }
       , "additionalProperties": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
       }
     , "examples":
