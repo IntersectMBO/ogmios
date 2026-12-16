@@ -1,3 +1,6 @@
+import Ajv from 'ajv'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { ConnectionConfig, createInteractionContext } from '../src'
 
 const _512MB = 512 * 1024 * 1024
@@ -13,4 +16,26 @@ export const dummyInteractionContext = async (
       maxEventListeners: 99
     }
   )
+}
+
+// A standard draft-07 validator, with the JSON schema of Ogmios. The schema files name their
+// draft with an https URL, which ajv does not know, so ajv does not check the schema itself.
+const ajv = new Ajv({ strict: false, validateSchema: false, validateFormats: false })
+for (const file of ['cardano.json', 'ogmios.json']) {
+  ajv.addSchema(JSON.parse(readFileSync(join(__dirname, '../../../../../docs/static', file), 'utf8')))
+}
+
+// Why a JSON-RPC message does not match the JSON schema, or undefined when it does. A request
+// matches the schema named after its method, such as FindIntersection for findIntersection, and
+// an answer the same name followed by Response. An answer without a method is an RpcError.
+export const schemaMismatch = (message: { method?: string }): string | undefined => {
+  const name = message.method === undefined
+    ? 'RpcError'
+    : message.method.split('/').map(word => word[0].toUpperCase() + word.slice(1)).join('') +
+      ('result' in message || 'error' in message ? 'Response' : '')
+  const validate = ajv.getSchema(`ogmios.json#/properties/${name}`)
+  if (validate === undefined) {
+    return `${name}: no such schema`
+  }
+  return validate(message) ? undefined : `${name}: ${ajv.errorsText(validate.errors)}`
 }
