@@ -3446,7 +3446,7 @@
   , "Value":
     { "title": "Value"
     , "type": "object"
-    , "propertyNames": { "pattern": "^[0-9a-f]{56}$" }
+    , "propertyNames": { "pattern": "^(ada|[0-9a-f]{56})$" }
     , "additionalProperties":
       { "type": "object"
       , "propertyNames": { "pattern": "^[0-9a-f]{0,64}$" }

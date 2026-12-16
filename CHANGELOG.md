@@ -27,6 +27,8 @@ math: true
 
 - ![TypeScript][] Query functions now reject with a `JSONRPCError` when Ogmios answers a query with an error. Before, every query function except `genesisConfiguration` and `networkStartTime` resolved to `undefined` instead.
 
+- The JSON schema of `Value` now allows the key `ada` next to the policy ids. Before, standard JSON-schema validators rejected every value, and so every answer with a UTxO or a transaction output.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
