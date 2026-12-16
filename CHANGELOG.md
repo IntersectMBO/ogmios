@@ -37,6 +37,8 @@ math: true
 
 - The JSON schema of the `withdrawals` of a `treasuryWithdrawals` governance action accepts stake credentials again, next to stake addresses. Ogmios gives stake credentials for the MIR certificates of the eras before Conway. Since 6.15.0, the schema accepted only stake addresses.
 
+- The JSON schema of `queryLedgerState/liveStakeDistribution` now has the `totalStake` of each stake pool, which Ogmios sends since 6.14.0.1. Before, standard JSON-schema validators rejected every answer with a stake pool. In the TypeScript client, the stake pools of `LiveStakeDistribution` have the new `totalStake` field.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

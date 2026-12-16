@@ -3016,11 +3016,12 @@ export interface QueryLedgerStateLiveStakeDistributionResponse {
   id?: unknown;
 }
 /**
- * Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id.
+ * Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id. For each pool, 'stake' is its share of the total stake, and 'totalStake' is its stake.
  */
 export interface LiveStakeDistribution {
   [k: string]: {
     stake: Ratio;
+    totalStake: ValueAdaOnly;
     vrf: DigestBlake2B256;
   };
 }
