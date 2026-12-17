@@ -77,6 +77,7 @@ import qualified Data.Aeson as Json
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Map as Map
 import qualified Data.Text as T
+import qualified Ogmios.Data.Json.Alonzo as Alonzo
 import qualified Ogmios.Data.Json.Dijkstra as Dijkstra
 
 spec :: Spec
@@ -234,6 +235,19 @@ spec = parallel $ do
             -- The cost model has the parameters in the order of the ledger's names.
             let inLedgerOrder named = mapMaybe (`Map.lookup` named) (Ledger.costModelInitParamNames Ledger.PlutusV1)
             Just (Ledger.getCostModelParams (Ledger.agPlutusV1CostModel genesis)) `shouldBe` (inLedgerOrder <$> written)
+
+        specify "Alonzo, the cost models of extraConfig replace the PlutusV1 one" $ do
+            file <- Json.eitherDecodeFileStrict @Json.Value sectionedAlonzoGenesisFile >>= either fail pure
+            -- A PlutusV1 cost model in extraConfig that differs from the one in costModels.
+            let written = file ^? key "costModels" . key "PlutusV1" . _JSON' :: Maybe [Int64]
+            let fromExtraConfig = maybe [] (fmap (+ 1)) written
+            length fromExtraConfig `shouldBe` 166
+            let withExtraConfig = file & key "extraConfig" . key "costModels" . key "PlutusV1" .~ Json.toJSON fromExtraConfig
+            genesis <- either fail pure (Json.eitherDecode @Ledger.AlonzoGenesis (Json.encode withExtraConfig))
+            let costModels = inefficientEncodingToValue (Alonzo.encodeGenesis genesis)
+                    ^? key "updatableParameters" . key "plutusCostModels"
+            (costModels >>= (^? key "plutus:v1")) `shouldBe` Just (Json.toJSON fromExtraConfig)
+            (costModels >>= (^? key "plutus:v2")) `shouldBe` (file ^? key "extraConfig" . key "costModels" . key "PlutusV2")
   where
     matrix =
         [ ( [], shouldFail )

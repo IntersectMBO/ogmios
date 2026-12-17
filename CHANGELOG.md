@@ -45,6 +45,8 @@ math: true
 
 - `queryNetwork/genesisConfiguration` for the Alonzo era now returns the PlutusV1 cost model when the Alonzo genesis file writes it as a list of numbers, as cardano-testnet does. Before, that cost model came back empty (`"plutus:v1": []`).
 
+- `queryNetwork/genesisConfiguration` for the Alonzo era now gives the PlutusV1 cost model from the `extraConfig` of the Alonzo genesis file when it has one. The node uses that one when the chain starts in the Alonzo era or later, as with cardano-testnet. Before, Ogmios gave the one from `costModels`.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
