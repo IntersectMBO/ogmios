@@ -35,10 +35,13 @@ export const checkedInteractionContext = async (connection?: ConnectionConfig) =
 
 // A standard draft-07 validator, with the JSON schema of Ogmios. The schema files name their
 // draft with an https URL, which ajv does not know, so ajv does not check the schema itself.
-const ajv = new Ajv({ strict: false, validateSchema: false, validateFormats: false })
+// It does check that every required field is defined, which catches a misspelt field name.
+const ajv = new Ajv({ strict: false, strictRequired: true, validateSchema: false, validateFormats: false })
 for (const file of ['cardano.json', 'ogmios.json']) {
   ajv.addSchema(JSON.parse(readFileSync(join(__dirname, '../../../../../docs/static', file), 'utf8')))
 }
+// Compiled whole once, so that a misspelt field name anywhere fails every test that uses this file.
+ajv.getSchema('ogmios.json')
 
 // Why a JSON-RPC message does not match the JSON schema, or undefined when it does. A request
 // matches the schema named after its method, such as FindIntersection for findIntersection, and

@@ -486,7 +486,7 @@ export interface Ogmios {
   HasTransaction: HasTransaction;
   HasTransactionResponse: HasTransactionResponse | MustAcquireMempoolFirst;
   SizeOfMempool: SizeOfMempool;
-  SizeOfMempoolResponse?: SizeOfMempoolResponse | MustAcquireMempoolFirst;
+  SizeOfMempoolResponse: SizeOfMempoolResponse | MustAcquireMempoolFirst;
   ReleaseMempool: ReleaseMempool;
   ReleaseMempoolResponse: ReleaseMempoolResponse | MustAcquireMempoolFirst;
   RpcError: RpcError;

@@ -41,6 +41,8 @@ math: true
 
 - The JSON schema of `RpcError`, the answer to a request that Ogmios cannot read or cannot run, now requires `message`. Before, it required a field named `string`, which no answer has, so no answer could match it. In the TypeScript client, `message` of `RpcError` is no longer optional.
 
+- ![TypeScript][] `SizeOfMempoolResponse` is no longer optional in the `Ogmios` type, like the other answers. The JSON schema listed it under an old name, `SizeAndCapacityResponse`.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

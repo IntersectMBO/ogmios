@@ -40,7 +40,7 @@
   , "AcquireMempool", "AcquireMempoolResponse"
   , "NextTransaction", "NextTransactionResponse"
   , "HasTransaction", "HasTransactionResponse"
-  , "SizeOfMempool", "SizeAndCapacityResponse"
+  , "SizeOfMempool", "SizeOfMempoolResponse"
   , "ReleaseMempool", "ReleaseMempoolResponse"
 
   , "RpcError"
