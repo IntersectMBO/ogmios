@@ -1,7 +1,8 @@
-import { dummyInteractionContext } from './helpers'
+// Every connection of these tests checks its answers against the JSON schema.
+import { checkedInteractionContext as dummyInteractionContext, schemaMismatches } from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
 import { InteractionContext, Method } from '../src/Connection'
-import { createLedgerStateQueryClient } from '../src/LedgerStateQuery'
+import { createLedgerStateQueryClient, genesisConfiguration } from '../src/LedgerStateQuery'
 import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/MempoolMonitoring'
 import { evaluateTransaction, EvaluationResult, submitTransaction } from '../src/TransactionSubmission'
 import { MempoolSizeAndCapacity, Transaction } from '@cardano-ogmios/schema'
@@ -248,5 +249,19 @@ describeOnDevnet('Conway devnet', () => {
         context.socket.close()
       }
     })
+  })
+
+  it('answers the Dijkstra genesis configuration with error 2004, since the devnet has no Dijkstra genesis file', async () => {
+    const context = await dummyInteractionContext()
+    try {
+      await expect(genesisConfiguration(context, 'dijkstra')).rejects.toMatchObject({ code: 2004 })
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  // Runs last, so it sees the answers of all the tests above.
+  it('gives answers that match the JSON schema', () => {
+    expect(schemaMismatches).toEqual([])
   })
 })

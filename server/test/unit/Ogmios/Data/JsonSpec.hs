@@ -67,6 +67,12 @@ import Data.Maybe (
 import GHC.Generics (
     Rep,
  )
+import Ogmios.App.Configuration (
+    readByronGenesis,
+ )
+import Ogmios.App.Protocol (
+    onUnmatchedMessage,
+ )
 import Ogmios.Data.EraTranslation (
     MultiEraUTxO (..),
     Upgrade (..),
@@ -316,6 +322,7 @@ import Test.QuickCheck.Arbitrary.Generic (
 
 import qualified Ogmios.Data.Json.Alonzo as Alonzo
 import qualified Ogmios.Data.Json.Babbage as Babbage
+import qualified Ogmios.Data.Json.Byron as Byron
 import qualified Ogmios.Data.Json.Conway as Conway
 import qualified Ogmios.Data.Json.Dijkstra as Dijkstra
 import qualified Ogmios.Data.Json.Mary as Mary
@@ -1155,6 +1162,16 @@ spec = do
             (Just [aesonQQ|{ "era": "dijkstra" }|])
             (parseQueryNetworkGenesisConfiguration genGenesisConfig)
 
+        byronGenesis <-
+            runIO $ readByronGenesis $ $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/configuration.yaml"
+        validateGenesisConfigurationAnswer
+            "Byron"
+            (QueryResponse (Byron.encodeGenesisData byronGenesis))
+
+        validateGenesisConfigurationAnswer
+            "InvalidGenesis"
+            (QueryInvalidGenesisConfiguration "Missing 'DijkstraGenesisFile' from node's configuration.")
+
         validateNetworkQuery
             5
             "startTime"
@@ -1179,6 +1196,20 @@ spec = do
             (_encodeReleaseLedgerStateResponse Rpc.defaultOptions)
             (3, "ReleaseLedgerStateResponse")
             "ogmios.json#/properties/ReleaseLedgerStateResponse"
+
+    context "validate JSON-RPC errors against JSON-schema" $ do
+        validateToJSON
+            ( elements
+                [ "%$@#$"
+                , "{}"
+                , "{ \"jsonrpc\": \"2.0\", \"method\": \"??\" }"
+                , "{ \"method\": \"submitTransaction\", \"id\": { \"requestId\": 42 } }"
+                , "{ \"jsonrpc\": \"2.0\", \"method\": \"queryLedgerState/utxo\", \"params\": { \"addresses\": [ 42 ] } }"
+                ]
+            )
+            (onUnmatchedMessage @Block Rpc.defaultOptions)
+            (5, "RpcError")
+            "ogmios.json#/properties/RpcError"
 
 instance (Arbitrary a, Rpc.GRpcMethodName (Rep a)) => Arbitrary (Rpc.Request a) where
     shrink (Rpc.Request method mirror a) =
@@ -1969,6 +2000,24 @@ validateNetworkQueryTagged n subMethod tag params parser = do
                                 )
                     Nothing -> do
                         error "Failed to get network query for any era?"
+
+{- | Validate one answer of 'queryNetwork/genesisConfiguration' against the
+JSON-schema, and save it as a test vector under the given tag.
+-}
+validateGenesisConfigurationAnswer ::
+    String ->
+    QueryLedgerStateResponse Block ->
+    SpecWith ()
+validateGenesisConfigurationAnswer tag answer =
+    parallel $ specify ("QueryNetworkGenesisConfiguration (" <> tag <> ")") $ do
+        let encode =
+                _encodeQueryLedgerStateResponse Rpc.defaultOptions encodeAcquireExpired
+                    . Rpc.Response (Just "queryNetwork/genesisConfiguration") Nothing
+        generateTestVectors (1, "QueryNetworkGenesisConfiguration/" <> tag) (pure answer) encode
+        refs <- unsafeReadSchemaRef "ogmios.json#/properties/QueryNetworkGenesisConfigurationResponse"
+        runQuickCheck
+            $ withNumTests 1
+            $ forAllBlind (pure answer) (prop_validateToJSON (encodingToValue . encode) refs)
 
 generateTestVectors ::
     (Int, String) ->

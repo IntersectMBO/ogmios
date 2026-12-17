@@ -27,6 +27,22 @@ math: true
 
 - ![TypeScript][] Query functions now reject with a `JSONRPCError` when Ogmios answers a query with an error. Before, every query function except `genesisConfiguration` and `networkStartTime` resolved to `undefined` instead.
 
+- The JSON schema of `Value` now allows the key `ada` next to the policy ids. Before, standard JSON-schema validators rejected every value, and so every answer with a UTxO or a transaction output.
+
+- The JSON schema of `queryLedgerState/projectedRewards` now expects stake pool ids in bech32 (`pool1…`), as Ogmios sends them. Before, it expected hex ids, so standard JSON-schema validators rejected every answer with a stake pool.
+
+- The JSON schema of the Byron genesis configuration now matches what Ogmios sends. The verification keys of `genesisDelegations` are 64 bytes long (with the chain code), and the Byron protocol parameters are in `updatableParameters`. Before, the schema required a `protocolParameters` field that Ogmios never sends, so no answer could match it. The verification keys of the delegation certificates in Byron blocks are 64 bytes long as well. In the TypeScript client, `updatableParameters` of `GenesisByron` is now required, with the type `BootstrapProtocolParameters`.
+
+- The JSON schema of `queryNetwork/genesisConfiguration` now describes error 2004 (`QueryNetworkInvalidGenesis`) as an answer with `error` instead of `result`. Before, the schema put the error inside `result`, and required `result` in the error too, so no answer with error 2004 could match it. In the TypeScript client, `Ogmios['QueryNetworkGenesisConfigurationResponse']` is now the union of a successful answer and `QueryNetworkInvalidGenesis`, like the answers of the other queries.
+
+- The JSON schema of the `withdrawals` of a `treasuryWithdrawals` governance action accepts stake credentials again, next to stake addresses. Ogmios gives stake credentials for the MIR certificates of the eras before Conway. Since 6.15.0, the schema accepted only stake addresses.
+
+- The JSON schema of `queryLedgerState/liveStakeDistribution` now has the `totalStake` of each stake pool, which Ogmios sends since 6.14.0.1. Before, standard JSON-schema validators rejected every answer with a stake pool. In the TypeScript client, the stake pools of `LiveStakeDistribution` have the new `totalStake` field.
+
+- The JSON schema of `RpcError`, the answer to a request that Ogmios cannot read or cannot run, now requires `message`. Before, it required a field named `string`, which no answer has, so no answer could match it. In the TypeScript client, `message` of `RpcError` is no longer optional.
+
+- ![TypeScript][] `SizeOfMempoolResponse` is no longer optional in the `Ogmios` type, like the other answers. The JSON schema listed it under an old name, `SizeAndCapacityResponse`.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","error":{"code":-32600,"message":"Invalid request: field 'method' must be present and be a string."},"id":null}

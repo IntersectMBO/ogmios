@@ -1,4 +1,5 @@
-import { dummyInteractionContext } from './helpers'
+// Every connection of these tests checks its answers against the JSON schema.
+import { checkedInteractionContext as dummyInteractionContext, schemaMismatches } from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
 import { genesisConfiguration, governanceProposals, networkTip, protocolParameters } from '../src/LedgerStateQuery'
 import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/MempoolMonitoring'
@@ -364,5 +365,10 @@ describeOnDevnet('Dijkstra devnet', () => {
     const proposal = expect.objectContaining({ proposal: reference, action: { type: 'information' } })
     expect(byReference).toEqual([proposal])
     expect(all).toEqual(expect.arrayContaining([proposal]))
+  })
+
+  // Runs last, so it sees the answers of all the tests above.
+  it('gives answers that match the JSON schema', () => {
+    expect(schemaMismatches).toEqual([])
   })
 })

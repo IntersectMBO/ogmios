@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"queryNetwork/genesisConfiguration","error":{"code":2004,"message":"Failed to retrieve genesis configuration.","data":"Missing 'DijkstraGenesisFile' from node's configuration."},"id":null}

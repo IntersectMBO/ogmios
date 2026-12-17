@@ -472,7 +472,7 @@ export interface Ogmios {
   QueryNetworkBlockHeight: QueryNetworkBlockHeight;
   QueryNetworkBlockHeightResponse: QueryNetworkBlockHeightResponse;
   QueryNetworkGenesisConfiguration: QueryNetworkGenesisConfiguration;
-  QueryNetworkGenesisConfigurationResponse: QueryNetworkGenesisConfigurationResponse;
+  QueryNetworkGenesisConfigurationResponse: QueryNetworkGenesisConfigurationResponse | QueryNetworkInvalidGenesis;
   QueryNetworkInvalidGenesis?: QueryNetworkInvalidGenesis;
   QueryNetworkStartTime: QueryNetworkStartTime;
   QueryNetworkStartTimeResponse: QueryNetworkStartTimeResponse;
@@ -486,7 +486,7 @@ export interface Ogmios {
   HasTransaction: HasTransaction;
   HasTransactionResponse: HasTransactionResponse | MustAcquireMempoolFirst;
   SizeOfMempool: SizeOfMempool;
-  SizeOfMempoolResponse?: SizeOfMempoolResponse | MustAcquireMempoolFirst;
+  SizeOfMempoolResponse: SizeOfMempoolResponse | MustAcquireMempoolFirst;
   ReleaseMempool: ReleaseMempool;
   ReleaseMempoolResponse: ReleaseMempoolResponse | MustAcquireMempoolFirst;
   RpcError: RpcError;
@@ -1109,6 +1109,9 @@ export interface GovernanceActionTreasuryWithdrawals {
     hash: DigestBlake2B224;
   };
 }
+/**
+ * Keys are stake addresses, or stake credentials in the MIR certificates of eras before Conway.
+ */
 export interface RewardTransfer {
   [k: string]: ValueDelta;
 }
@@ -1328,10 +1331,10 @@ export interface SubTransaction {
  */
 export interface BootstrapOperationalCertificate {
   issuer: {
-    verificationKey: VerificationKey;
+    verificationKey: ExtendedVerificationKey;
   };
   delegate: {
-    verificationKey: VerificationKey;
+    verificationKey: ExtendedVerificationKey;
   };
 }
 export interface SoftwareVersion {
@@ -3013,11 +3016,12 @@ export interface QueryLedgerStateLiveStakeDistributionResponse {
   id?: unknown;
 }
 /**
- * Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id.
+ * Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id. For each pool, 'stake' is its share of the total stake, and 'totalStake' is its stake.
  */
 export interface LiveStakeDistribution {
   [k: string]: {
     stake: Ratio;
+    totalStake: ValueAdaOnly;
     vrf: DigestBlake2B256;
   };
 }
@@ -3390,25 +3394,7 @@ export interface QueryNetworkGenesisConfiguration {
 export interface QueryNetworkGenesisConfigurationResponse {
   jsonrpc: "2.0";
   method: "queryNetwork/genesisConfiguration";
-  result:
-    | QueryNetworkInvalidGenesis
-    | (GenesisByron | GenesisShelley | GenesisAlonzo | GenesisConway | GenesisDijkstra);
-  id?: unknown;
-}
-export interface QueryNetworkInvalidGenesis {
-  jsonrpc: "2.0";
-  method: "queryNetwork/genesisConfiguration";
-  /**
-   * Something went wrong (e.g. misconfiguration) in reading genesis file for the latest era.
-   */
-  error?: {
-    code: 2004;
-    message: string;
-    /**
-     * A reason for the failure.
-     */
-    data: string;
-  };
+  result: GenesisByron | GenesisShelley | GenesisAlonzo | GenesisConway | GenesisDijkstra;
   id?: unknown;
 }
 /**
@@ -3429,7 +3415,7 @@ export interface GenesisByron {
   };
   securityParameter: UInt64;
   networkMagic: NetworkMagic;
-  updatableParameters?: ProtocolParameters;
+  updatableParameters: BootstrapProtocolParameters;
 }
 /**
  * A Shelley genesis configuration, with information used to bootstrap the era. Some parameters are also updatable across the era.
@@ -3559,6 +3545,22 @@ export interface GenesisDijkstra {
     referenceInputsCostPerMultiAssetPolicy: ValueAdaOnly;
     referenceInputsCostPerDatumByte: UInt64;
   };
+}
+export interface QueryNetworkInvalidGenesis {
+  jsonrpc: "2.0";
+  method: "queryNetwork/genesisConfiguration";
+  /**
+   * Something went wrong (e.g. misconfiguration) in reading genesis file for the latest era.
+   */
+  error: {
+    code: 2004;
+    message: string;
+    /**
+     * A reason for the failure.
+     */
+    data: string;
+  };
+  id?: unknown;
 }
 /**
  * Query the network start time.
@@ -3730,7 +3732,7 @@ export interface RpcError {
     /**
      * A descriptive error message giving hints about the error.
      */
-    message?: string;
+    message: string;
     data?: unknown;
   };
   id?: unknown;

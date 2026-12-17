@@ -40,7 +40,7 @@
   , "AcquireMempool", "AcquireMempoolResponse"
   , "NextTransaction", "NextTransactionResponse"
   , "HasTransaction", "HasTransactionResponse"
-  , "SizeOfMempool", "SizeAndCapacityResponse"
+  , "SizeOfMempool", "SizeOfMempoolResponse"
   , "ReleaseMempool", "ReleaseMempoolResponse"
 
   , "RpcError"
@@ -2049,23 +2049,22 @@
     }
 
   , "QueryNetworkGenesisConfigurationResponse":
-    { "title": "QueryNetworkGenesisConfigurationResponse"
-    , "type": "object"
-    , "required": [ "jsonrpc", "method", "result" ]
-    , "additionalProperties": false
-    , "properties":
-      { "jsonrpc":
-        { "type": "string"
-        , "enum": [ "2.0" ]
-        }
-      , "method":
-        { "type": "string"
-        , "enum": [ "queryNetwork/genesisConfiguration" ]
-        }
-      , "result":
-        { "oneOf":
-          [ { "$ref": "ogmios.json#/properties/QueryNetworkInvalidGenesis" }
-          , { "oneOf":
+    { "oneOf":
+      [ { "title": "QueryNetworkGenesisConfigurationResponse"
+        , "type": "object"
+        , "required": [ "jsonrpc", "method", "result" ]
+        , "additionalProperties": false
+        , "properties":
+          { "jsonrpc":
+            { "type": "string"
+            , "enum": [ "2.0" ]
+            }
+          , "method":
+            { "type": "string"
+            , "enum": [ "queryNetwork/genesisConfiguration" ]
+            }
+          , "result":
+            { "oneOf":
               [ { "$ref": "cardano.json#/definitions/Genesis<Byron>" }
               , { "$ref": "cardano.json#/definitions/Genesis<Shelley>" }
               , { "$ref": "cardano.json#/definitions/Genesis<Alonzo>"}
@@ -2073,18 +2072,19 @@
               , { "$ref": "cardano.json#/definitions/Genesis<Dijkstra>"}
               ]
             }
-          ]
+          , "id":
+            { "description": "Any value that was set by a client request in the 'id' field."
+            }
+          }
         }
-      , "id":
-        { "description": "Any value that was set by a client request in the 'id' field."
-        }
-      }
+      , { "$ref": "ogmios.json#/properties/QueryNetworkInvalidGenesis" }
+      ]
     }
 
   , "QueryNetworkInvalidGenesis":
     { "title": "QueryNetworkInvalidGenesis"
     , "type": "object"
-    , "required": [ "jsonrpc", "method", "result" ]
+    , "required": [ "jsonrpc", "method", "error" ]
     , "additionalProperties": false
     , "properties":
       { "jsonrpc":
@@ -2531,7 +2531,7 @@
       [ { "jsonrpc": "2.0"
         , "error":
           { "message": "Invalid request: invalid query."
-          , "code": "-32601"
+          , "code": -32601
           }
         }
       ]
@@ -2542,7 +2542,7 @@
         }
       , "error":
         { "type": "object"
-        , "required": [ "code", "string" ]
+        , "required": [ "code", "message" ]
         , "additionalProperties": false
         , "properties":
           { "code":
@@ -2777,24 +2777,27 @@
 
   , "LiveStakeDistribution":
     { "type": "object"
-    , "description": "Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id."
+    , "description": "Distribution of stake across registered stake pools. Each key in the map corresponds to a pool id. For each pool, 'stake' is its share of the total stake, and 'totalStake' is its stake."
     , "propertyNames": { "$ref": "cardano.json#/definitions/StakePoolId" }
     , "additionalProperties":
       { "type": "object"
       , "additionalProperties": false
-      , "required": ["stake", "vrf"]
+      , "required": ["stake", "totalStake", "vrf"]
       , "properties":
         { "stake": { "$ref": "cardano.json#/definitions/Ratio" }
+        , "totalStake": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
         , "vrf": { "$ref": "cardano.json#/definitions/Digest<Blake2b, 256>" }
         }
       }
     , "examples":
       [ { "pool1qqqqqdk4zhsjuxxd8jyvwncf5eucfskz0xjjj64fdmlgj735lr9":
           { "stake": "64666784451745/32381463809418351"
+          , "totalStake": { "ada": { "lovelace": 64666784451745 } }
           , "vrf": "6de7605b2afd7e205318fc8b4329d26439b5b179b4746fea12f1ce50395f5d9e"
           }
         , "pool1qqqqpanw9zc0rzh0yp247nzf2s35uvnsm7aaesfl2nnejaev0uc":
           { "stake": "7072561631906/10793821269806117"
+          , "totalStake": { "ada": { "lovelace": 21217684895718 } }
           , "vrf": "bb862fcc397de6c06dea9a9ad8442a3d17826e01799a79b861fc083341eaed3d"
           }
         }
@@ -2865,7 +2868,7 @@
     , "propertyNames": { "pattern": "^[0-9]+|[0-9a-f]+$" }
     , "additionalProperties":
       { "type": "object"
-      , "propertyNames": { "contentEncoding": "bech32", "pattern": "^[0-9a-f]+$" }
+      , "propertyNames": { "$ref": "cardano.json#/definitions/StakePoolId" }
       , "additionalProperties": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
       }
     , "examples":
