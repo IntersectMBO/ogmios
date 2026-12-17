@@ -32,6 +32,7 @@ module Ogmios.Data.Ledger.PredicateFailure
     , ScriptPurposeItemInAnyEra (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ContextErrorInAnyEra (..)
+    , GovActionInAnyEra (..)
     , SlotNo (..)
     , TagMismatchDescription (..)
     , TxIn (..)
@@ -116,6 +117,7 @@ import Data.Foldable
 import Ogmios.Data.Ledger
     ( ContextErrorInAnyEra (..)
     , DiscriminatedEntities (..)
+    , GovActionInAnyEra (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ScriptPurposeItemInAnyEra (..)
     , TxOutInAnyEra (..)
@@ -437,7 +439,8 @@ data MultiEraPredicateFailure
     -- hard-fork initation or info.
     | UnauthorizedGovernanceAction
 
-    -- Voters credentials must be registered in the ledger state.
+    -- Voters credentials must be registered in the ledger state, and committee
+    -- members must be part of the current committee.
     | UnknownVoters
         { unknownVoters :: [Voter]
         }
@@ -449,10 +452,14 @@ data MultiEraPredicateFailure
     -- Rule → PPUP
     ---------------------------------------------------------------------------
 
-    -- A protocol param update must be proposed by one of the genesis key, must
-    -- be voted in a specific epoch and must always increase the protocol major
-    -- or minor version.
+    -- Before Conway, a protocol param update must be proposed by one of the
+    -- genesis key, must be voted in a specific epoch and must always increase the
+    -- protocol major or minor version. Since Conway, a protocol parameters update
+    -- proposal must change at least one parameter, and must not set to zero a
+    -- parameter that cannot be zero; 'invalidAction' is then the proposed action.
     | InvalidProtocolParametersUpdate
+        { invalidAction :: Maybe GovActionInAnyEra
+        }
 
     ---------------------------------------------------------------------------
     -- Rule → DELEGS
@@ -548,8 +555,8 @@ data MultiEraPredicateFailure
         { marginalizedCredentials :: Set (KeyHash Staking)
         }
 
-    -- Trying to withdraw from the treasury an amount different from the one
-    -- specified.
+    -- The current treasury value declared in the transaction must match the
+    -- treasury in the ledger.
     | TreasuryWithdrawalMismatch
         { providedWithdrawal :: Coin
         , computedWithdrawal :: Coin

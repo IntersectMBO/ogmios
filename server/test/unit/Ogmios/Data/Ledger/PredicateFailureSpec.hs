@@ -19,12 +19,16 @@ import Cardano.Ledger.BaseTypes
     ( EpochNo (..)
     , Mismatch (..)
     , Network (..)
+    , StrictMaybe (..)
     )
 import Cardano.Ledger.Coin
     ( Coin (..)
     )
 import Cardano.Ledger.Conway
     ( ApplyTxError (ConwayApplyTxError)
+    )
+import Cardano.Ledger.Conway.Governance
+    ( GovAction (..)
     )
 import Cardano.Ledger.Credential
     ( Credential (..)
@@ -60,8 +64,16 @@ import Ouroboros.Consensus.Cardano.Block
 import Test.Hspec
     ( Spec
     , context
+    , runIO
     , shouldBe
     , specify
+    )
+import Test.Hspec.Json.Schema
+    ( prop_validateToJSON
+    , unsafeReadSchemaRef
+    )
+import Test.QuickCheck
+    ( withNumTests
     )
 
 import qualified Cardano.Ledger.Conway.Rules as Cn
@@ -101,6 +113,35 @@ spec = do
             let failure = Cn.ConwayIncompleteWithdrawals (NEMap.singleton accountA partialWithdrawal)
             encodeSubmissionError (inConway $ pure failure)
                 `shouldBe` partialWithdrawalError
+
+    context "Conway DELEG failures" $ do
+        specify "vote delegation to an unregistered DRep" $ do
+            let failure = Cn.DelegateeDRepNotRegisteredDELEG drepCredential
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` unknownDRepError
+
+    context "Conway LEDGER failures" $ do
+        specify "current treasury value that is not the treasury" $ do
+            let failure = Cn.ConwayTreasuryValueMismatch treasuryValueMismatch
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` treasuryValueMismatchMessage
+
+    context "Conway GOV failures" $ do
+        specify "protocol parameters update that changes nothing" $ do
+            let failure = Cn.MalformedProposal emptyParameterChange
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` invalidParametersUpdateError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` invalidParametersUpdateMessage
+
+        specify "votes from committee members who are not part of the committee" $ do
+            let failure = Cn.UnelectedCommitteeVoters (hotCredential :| [])
+            encodeSubmissionError (inLedger inConway failure)
+                `shouldBe` unknownCommitteeVoterError
+            encodeSubmissionErrorMessage (inLedger inConway failure)
+                `shouldBe` unknownVotersMessage
 
     context "Dijkstra POOL failures" $ do
         specify "retirement in the current epoch" $ do
@@ -157,6 +198,52 @@ spec = do
             encodeSubmissionError (inLedger inDijkstra failure)
                 `shouldBe` excessiveWithdrawalError
 
+    context "Conway DELEG failures, through Dijkstra" $ do
+        specify "vote delegation to an unregistered DRep" $ do
+            let failure = Cn.DelegateeDRepNotRegisteredDELEG drepCredential
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` unknownDRepError
+
+    context "Dijkstra LEDGER failures" $ do
+        specify "current treasury value that is not the treasury" $ do
+            let failure = Di.DijkstraTreasuryValueMismatch treasuryValueMismatch
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchMessage
+
+        specify "current treasury value that is not the treasury, in a sub-transaction" $ do
+            let failure = Di.SubLedgerFailure (Di.SubTreasuryValueMismatch treasuryValueMismatch)
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` treasuryValueMismatchMessage
+
+    context "Dijkstra GOV failures" $ do
+        specify "protocol parameters update that changes nothing" $ do
+            let failure = Di.MalformedProposal emptyParameterChange
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` invalidParametersUpdateError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` invalidParametersUpdateMessage
+
+        specify "votes from committee members who are not part of the committee" $ do
+            let failure = Di.UnelectedCommitteeVoters (hotCredential :| [])
+            encodeSubmissionError (inLedger inDijkstra failure)
+                `shouldBe` unknownCommitteeVoterError
+            encodeSubmissionErrorMessage (inLedger inDijkstra failure)
+                `shouldBe` unknownVotersMessage
+
+    context "JSON schema" $ do
+        refs <- runIO $ unsafeReadSchemaRef "ogmios.json#/definitions/SubmitTransactionFailure"
+        let matchesSchema = withNumTests 1 . prop_validateToJSON encodeWholeSubmissionError refs
+
+        specify "InvalidProtocolParametersUpdate, with the proposal" $
+            matchesSchema (inLedger inConway (Cn.MalformedProposal emptyParameterChange))
+
+        specify "InvalidProtocolParametersUpdate, with the proposal, in Dijkstra" $
+            matchesSchema (inLedger inDijkstra (Di.MalformedProposal emptyParameterChange))
+
 --
 -- Helpers
 --
@@ -178,6 +265,24 @@ encodeSubmissionError =
     encodeCodeAndData :: Rpc.FaultCode -> String -> Maybe Json -> Json
     encodeCodeAndData code _message details =
         Encoding.pairs $ "code" .= code <> foldMap (Encoding.pair "data") details
+
+-- | Keep only the message.
+encodeSubmissionErrorMessage :: SubmitTransactionError Block -> Json.Value
+encodeSubmissionErrorMessage =
+    inefficientEncodingToValue . encodeSubmitTransactionError encodeMessage
+  where
+    encodeMessage :: Rpc.FaultCode -> String -> Maybe Json -> Json
+    encodeMessage _code message _details =
+        Encoding.string message
+
+-- | The whole error, with its message.
+encodeWholeSubmissionError :: SubmitTransactionError Block -> Json.Value
+encodeWholeSubmissionError =
+    inefficientEncodingToValue . encodeSubmitTransactionError encodeFault
+  where
+    encodeFault :: Rpc.FaultCode -> String -> Maybe Json -> Json
+    encodeFault code message details =
+        Encoding.pairs $ "code" .= code <> "message" .= message <> foldMap (Encoding.pair "data") details
 
 --
 -- Fixtures
@@ -306,3 +411,97 @@ excessiveWithdrawalError = [aesonQQ|
         }
     }
 |]
+
+drepCredential :: Credential DRepRole
+drepCredential =
+    KeyHashObj (KeyHash "55555555555555555555555555555555555555555555555555555555")
+
+unknownDRepError :: Json.Value
+unknownDRepError = [aesonQQ|
+    { "code": 3153
+    , "data":
+        { "unknownDelegateRepresentative":
+            { "type": "registered"
+            , "from": "verificationKey"
+            , "id": "55555555555555555555555555555555555555555555555555555555"
+            }
+        }
+    }
+|]
+
+treasuryValueMismatch :: Mismatch r Coin
+treasuryValueMismatch =
+    Mismatch { mismatchSupplied = Coin 1, mismatchExpected = Coin 7 }
+
+treasuryValueMismatchError :: Json.Value
+treasuryValueMismatchError = [aesonQQ|
+    { "code": 3158
+    , "data":
+        { "providedWithdrawal": { "ada": { "lovelace": 1 } }
+        , "computedWithdrawal": { "ada": { "lovelace": 7 } }
+        }
+    }
+|]
+
+treasuryValueMismatchMessage :: Json.Value
+treasuryValueMismatchMessage =
+    "The transaction declares a current treasury value, in 'treasury.value', that \
+    \doesn't match the treasury in the ledger. This field is optional; when present, \
+    \it must be the exact value of the treasury, which can change at every epoch \
+    \boundary. The field 'data.providedWithdrawal' indicates the value declared in \
+    \the transaction, whereas 'data.computedWithdrawal' is the value of the treasury \
+    \as known by the ledger."
+
+-- A protocol parameters update that changes nothing.
+emptyParameterChange :: Ledger.EraPParams era => GovAction era
+emptyParameterChange =
+    ParameterChange SNothing Ledger.emptyPParamsUpdate SNothing
+
+invalidParametersUpdateError :: Json.Value
+invalidParametersUpdateError = [aesonQQ|
+    { "code": 3139
+    , "data":
+        { "action":
+            { "type": "protocolParametersUpdate"
+            , "parameters": {}
+            , "guardrails": null
+            }
+        }
+    }
+|]
+
+invalidParametersUpdateMessage :: Json.Value
+invalidParametersUpdateMessage =
+    "The transaction contains an invalid or unauthorized protocol parameters update. \
+    \Before the Conway era, this operation is reserved to genesis key holders. Since \
+    \the Conway era, a protocol parameters update must change at least one parameter, \
+    \and must not set to zero a parameter that cannot be zero, such as a maximum size or \
+    \a deposit. When present, the field 'data.action' contains the governance action of \
+    \the invalid proposal."
+
+hotCredential :: Credential HotCommitteeRole
+hotCredential =
+    KeyHashObj (KeyHash "66666666666666666666666666666666666666666666666666666666")
+
+unknownCommitteeVoterError :: Json.Value
+unknownCommitteeVoterError = [aesonQQ|
+    { "code": 3167
+    , "data":
+        { "unknownVoters":
+            [ { "role": "constitutionalCommittee"
+              , "from": "verificationKey"
+              , "id": "66666666666666666666666666666666666666666666666666666666"
+              }
+            ]
+        }
+    }
+|]
+
+unknownVotersMessage :: Json.Value
+unknownVotersMessage =
+    "Some voters in the transaction are unknown, or are not part of the current constitutional \
+    \committee. Voters must correspond to registered credentials present in the ledger. They can \
+    \possibly be registered in the same block, but it must imperatively happens before they are used \
+    \for voting. Constitutional committee members can only vote while they are part of the current \
+    \committee, with the hot credential they authorized. The field 'data.unknownVoters' indicates the \
+    \voters that couldn't be mapped to any known voter or current committee member."

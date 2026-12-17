@@ -26,6 +26,7 @@ import Data.Maybe.Strict
 import Ogmios.Data.Ledger.PredicateFailure
     ( BalanceSnapshot (..)
     , DiscriminatedEntities (..)
+    , GovActionInAnyEra (..)
     , MultiEraPredicateFailure (..)
     , Network
     , ScriptPurposeIndexInAnyEra (..)
@@ -247,8 +248,10 @@ encodeGovFailure
 encodeGovFailure = \case
     Di.GovActionsDoNotExist (toList -> fromList -> governanceActions) ->
         UnknownGovernanceActions { governanceActions }
-    Di.MalformedProposal _govAction ->
+    Di.MalformedProposal action ->
         InvalidProtocolParametersUpdate
+            { invalidAction = Just (GovActionInAnyEra (ShelleyBasedEraDijkstra, action))
+            }
     Di.ProposalProcedureNetworkIdMismatch rewardAccount expectedNetwork ->
         NetworkMismatch
             { expectedNetwork

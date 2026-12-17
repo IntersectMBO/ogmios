@@ -19,6 +19,7 @@ import Ogmios.Data.Ledger.PredicateFailure
     ( AccountBalanceInterval (..)
     , BalanceSnapshot (..)
     , ContextErrorInAnyEra (..)
+    , GovActionInAnyEra (..)
     , MultiEraPredicateFailure (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ScriptPurposeItemInAnyEra (..)
@@ -599,11 +600,15 @@ encodePredicateFailure reject = \case
                 )
             )
 
-    InvalidProtocolParametersUpdate ->
+    InvalidProtocolParametersUpdate { invalidAction } ->
         reject (predicateFailureCode 39)
-            "The transaction contains an invalid or unauthorized protocol parameters update. This \
-            \operation is reserved to genesis key holders."
-            Nothing
+            "The transaction contains an invalid or unauthorized protocol parameters update. \
+            \Before the Conway era, this operation is reserved to genesis key holders. Since \
+            \the Conway era, a protocol parameters update must change at least one parameter, \
+            \and must not set to zero a parameter that cannot be zero, such as a maximum size or \
+            \a deposit. When present, the field 'data.action' contains the governance action of \
+            \the invalid proposal."
+            (encodeObject . ("action" .=) . encodeGovActionInAnyEra <$> invalidAction)
 
     UnknownStakePool { poolId } ->
         reject (predicateFailureCode 40)
@@ -837,10 +842,12 @@ encodePredicateFailure reject = \case
 
     TreasuryWithdrawalMismatch { providedWithdrawal, computedWithdrawal } ->
         reject (predicateFailureCode 58)
-            "The transaction is trying to withdraw more funds than specified in a \
-            \governance action! The field 'data.providedWithdrawal' indicates the \
-            \amount specified in the transaction, whereas 'data.computedWithdrawal' \
-            \is the actual amount as computed by the ledger."
+            "The transaction declares a current treasury value, in 'treasury.value', that \
+            \doesn't match the treasury in the ledger. This field is optional; when present, \
+            \it must be the exact value of the treasury, which can change at every epoch \
+            \boundary. The field 'data.providedWithdrawal' indicates the value declared in \
+            \the transaction, whereas 'data.computedWithdrawal' is the value of the treasury \
+            \as known by the ledger."
             (pure $ encodeObject
                 ( "computedWithdrawal" .=
                     encodeCoin computedWithdrawal
@@ -970,10 +977,12 @@ encodePredicateFailure reject = \case
 
     UnknownVoters { unknownVoters } ->
         reject (predicateFailureCode 67)
-            "Some voters in the transaction are unknown. Voters must correspond to registered credentials \
-            \present in the ledger. They can possibly be registered in the same block, but it must imperatively \
-            \happens before they are used for voting. The field 'data.unknownVoters' indicates the credentials \
-            \that couldn't be mapped to any known voter."
+            "Some voters in the transaction are unknown, or are not part of the current constitutional \
+            \committee. Voters must correspond to registered credentials present in the ledger. They can \
+            \possibly be registered in the same block, but it must imperatively happens before they are used \
+            \for voting. Constitutional committee members can only vote while they are part of the current \
+            \committee, with the hot credential they authorized. The field 'data.unknownVoters' indicates the \
+            \voters that couldn't be mapped to any known voter or current committee member."
             (pure $ encodeObject
                 ( "unknownVoters" .=
                     encodeFoldable Conway.encodeVoter unknownVoters
@@ -1234,6 +1243,15 @@ encodeContextErrorInAnyEra = \case
         Conway.encodeContextError err
     ContextErrorInAnyEra (ShelleyBasedEraDijkstra, err) ->
         Dijkstra.encodeContextError err
+
+encodeGovActionInAnyEra
+    :: GovActionInAnyEra
+    -> Json
+encodeGovActionInAnyEra = \case
+    GovActionInAnyEra (ShelleyBasedEraConway, action) ->
+        Conway.encodeGovAction action
+    GovActionInAnyEra (ShelleyBasedEraDijkstra, action) ->
+        Dijkstra.encodeGovAction action
 
 encodeDiscriminatedEntities
     :: DiscriminatedEntities

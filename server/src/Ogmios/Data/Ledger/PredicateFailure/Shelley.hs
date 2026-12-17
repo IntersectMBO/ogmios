@@ -123,7 +123,7 @@ encodeUtxoFailure = \case
         let culpritOutputs = (\out -> TxOutInAnyEra (ShelleyBasedEraShelley, out)) <$> toList outs in
         BootstrapAddressAttributesTooLarge { culpritOutputs }
     Sh.UpdateFailure{} ->
-        InvalidProtocolParametersUpdate
+        InvalidProtocolParametersUpdate Nothing
 
 encodeDelegsFailure
     :: forall era.

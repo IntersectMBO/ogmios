@@ -6,9 +6,6 @@ module Ogmios.Data.Ledger.PredicateFailure.Conway where
 
 import Ogmios.Prelude
 
-import Cardano.Ledger.Keys
-    ( HasKeyRole (coerceKeyRole)
-    )
 import Data.Maybe.Strict
     ( StrictMaybe (..)
     )
@@ -26,6 +23,7 @@ import Control.State.Transition
     )
 import Ogmios.Data.Ledger.PredicateFailure
     ( DiscriminatedEntities (..)
+    , GovActionInAnyEra (..)
     , MultiEraPredicateFailure (..)
     , ScriptPurposeIndexInAnyEra (..)
     , ScriptPurposeItemInAnyEra (..)
@@ -88,8 +86,10 @@ encodeGovFailure
 encodeGovFailure = \case
     Cn.GovActionsDoNotExist (toList -> fromList -> governanceActions) ->
         UnknownGovernanceActions { governanceActions }
-    Cn.MalformedProposal _govAction ->
+    Cn.MalformedProposal action ->
         InvalidProtocolParametersUpdate
+            { invalidAction = Just (GovActionInAnyEra (ShelleyBasedEraConway, action))
+            }
     Cn.ProposalProcedureNetworkIdMismatch rewardAccount expectedNetwork ->
         NetworkMismatch
             { expectedNetwork
@@ -227,8 +227,8 @@ encodeDelegFailure = \case
         StakeCredentialNotRegistered { unknownCredential }
     Cn.StakeKeyHasNonZeroAccountBalanceDELEG rewardAccountBalance ->
         RewardAccountNotEmpty { rewardAccountBalance }
-    Cn.DelegateeDRepNotRegisteredDELEG (coerceKeyRole -> unknownCredential) ->
-        StakeCredentialNotRegistered { unknownCredential }
+    Cn.DelegateeDRepNotRegisteredDELEG unknownDelegateRepresentative ->
+        DRepNotRegistered { unknownDelegateRepresentative }
     Cn.DelegateeStakePoolNotRegisteredDELEG poolId ->
         UnknownStakePool poolId
     Cn.DepositIncorrectDELEG (Mismatch providedDeposit expectedDeposit) ->

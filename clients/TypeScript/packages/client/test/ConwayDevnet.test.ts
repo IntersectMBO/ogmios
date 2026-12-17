@@ -14,6 +14,9 @@ const transactionCbor = process.env.CONWAY_TX_CBOR
 const transactionId = process.env.CONWAY_TX_ID
 const producerPid = process.env.CONWAY_PRODUCER_PID
 const dumpFile = process.env.CONWAY_DUMP_FILE
+const unregisteredDRep = process.env.CONWAY_UNREGISTERED_DREP
+const unregisteredDRepTransactionCbor = process.env.CONWAY_UNREGISTERED_DREP_TX_CBOR
+const wrongTreasuryTransactionCbor = process.env.CONWAY_WRONG_TREASURY_TX_CBOR
 
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
@@ -190,6 +193,44 @@ describeOnDevnet('Conway devnet', () => {
 
       expect(answer.error).toBeUndefined()
       expect(statSync(dumpFile).size).toBeGreaterThan(0)
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  it('rejects a vote delegation to a DRep that is not registered', async () => {
+    if (unregisteredDRep === undefined || unregisteredDRepTransactionCbor === undefined) {
+      throw new Error('CONWAY_UNREGISTERED_DREP or CONWAY_UNREGISTERED_DREP_TX_CBOR is not set: run this test through scripts/conway-devnet-test.sh')
+    }
+    const context = await dummyInteractionContext()
+    try {
+      const answer = await call(context, 'submitTransaction', { transaction: { cbor: unregisteredDRepTransactionCbor } })
+
+      expect(answer.error).toMatchObject({
+        code: 3153,
+        data: { unknownDelegateRepresentative: { type: 'registered', from: 'verificationKey', id: unregisteredDRep } }
+      })
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  it('rejects a wrong current treasury value', async () => {
+    if (wrongTreasuryTransactionCbor === undefined) {
+      throw new Error('CONWAY_WRONG_TREASURY_TX_CBOR is not set: run this test through scripts/conway-devnet-test.sh')
+    }
+    const context = await dummyInteractionContext()
+    try {
+      const answer = await call(context, 'submitTransaction', { transaction: { cbor: wrongTreasuryTransactionCbor } })
+
+      expect(answer.error).toMatchObject({
+        code: 3158,
+        message: expect.stringContaining('current treasury value'),
+        data: {
+          providedWithdrawal: { ada: { lovelace: BigInt(1) } },
+          computedWithdrawal: { ada: { lovelace: expect.any(BigInt) } }
+        }
+      })
     } finally {
       context.socket.close()
     }

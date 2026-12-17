@@ -13,6 +13,10 @@
 #   its id, and CONWAY_PRODUCER_PID set to the process id of the node that
 #   makes the blocks, and CONWAY_DUMP_FILE set to a path where Ogmios can
 #   write the ledger state. Ogmios is connected to the other node, a relay.
+#   Two more transactions are built, that the ledger rejects:
+#   CONWAY_UNREGISTERED_DREP_TX_CBOR delegates votes to CONWAY_UNREGISTERED_DREP,
+#   a DRep key hash that is not registered, and CONWAY_WRONG_TREASURY_TX_CBOR
+#   declares a current treasury value of 1 lovelace.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -165,11 +169,58 @@ cardano-cli conway transaction sign \
   --testnet-magic "$MAGIC" \
   --out-file "$WORK/signed.json"
 
+# utxo3 pays for the two transactions that the ledger rejects, so neither
+# spends anything. The first registers a new stake key, and delegates its votes.
+ADDR3=$(cat "$KEYS/utxo3/utxo.addr")
+CONWAY_UNREGISTERED_DREP=11111111111111111111111111111111111111111111111111111111
+cardano-cli conway stake-address key-gen \
+  --verification-key-file "$WORK/stake.vkey" \
+  --signing-key-file "$WORK/stake.skey"
+cardano-cli conway stake-address registration-certificate \
+  --stake-verification-key-file "$WORK/stake.vkey" \
+  --key-reg-deposit-amt "$(cli conway query protocol-parameters | jq .stakeAddressDeposit)" \
+  --out-file "$WORK/registration.cert"
+cardano-cli conway stake-address vote-delegation-certificate \
+  --stake-verification-key-file "$WORK/stake.vkey" \
+  --drep-key-hash "$CONWAY_UNREGISTERED_DREP" \
+  --out-file "$WORK/vote-delegation.cert"
+cli conway transaction build \
+  --tx-in "$(largest_utxo "$ADDR3")" \
+  --certificate-file "$WORK/registration.cert" \
+  --certificate-file "$WORK/vote-delegation.cert" \
+  --witness-override 2 \
+  --change-address "$ADDR3" \
+  --out-file "$WORK/vote-delegation.body.json"
+cardano-cli conway transaction sign \
+  --tx-body-file "$WORK/vote-delegation.body.json" \
+  --signing-key-file "$KEYS/utxo3/utxo.skey" \
+  --signing-key-file "$WORK/stake.skey" \
+  --testnet-magic "$MAGIC" \
+  --out-file "$WORK/vote-delegation.signed.json"
+
+# `transaction build` can only set the current treasury value from the node.
+UTXO3=$(largest_utxo "$ADDR3")
+LOVELACE3=$(cli query utxo --tx-in "$UTXO3" --output-json | jq '.[].value.lovelace')
+cardano-cli conway transaction build-raw \
+  --tx-in "$UTXO3" \
+  --tx-out "$ADDR3+$((LOVELACE3 - 1000000))" \
+  --fee 1000000 \
+  --current-treasury-value 1 \
+  --out-file "$WORK/treasury.body.json"
+cardano-cli conway transaction sign \
+  --tx-body-file "$WORK/treasury.body.json" \
+  --signing-key-file "$KEYS/utxo3/utxo.skey" \
+  --testnet-magic "$MAGIC" \
+  --out-file "$WORK/treasury.signed.json"
+
 CONWAY_TX_ID=$(cardano-cli conway transaction txid --tx-file "$WORK/signed.json" --output-text)
 CONWAY_TX_CBOR=$(jq -r .cborHex "$WORK/signed.json")
 CONWAY_PRODUCER_PID=$(cat "$WORK/env/logs/node1/node.pid")
 CONWAY_DUMP_FILE="$WORK/ledger-state.cbor"
+CONWAY_UNREGISTERED_DREP_TX_CBOR=$(jq -r .cborHex "$WORK/vote-delegation.signed.json")
+CONWAY_WRONG_TREASURY_TX_CBOR=$(jq -r .cborHex "$WORK/treasury.signed.json")
 export CONWAY_TX_ID CONWAY_TX_CBOR CONWAY_PRODUCER_PID CONWAY_DUMP_FILE
+export CONWAY_UNREGISTERED_DREP CONWAY_UNREGISTERED_DREP_TX_CBOR CONWAY_WRONG_TREASURY_TX_CBOR
 echo "Built transaction $CONWAY_TX_ID."
 
 "$@"

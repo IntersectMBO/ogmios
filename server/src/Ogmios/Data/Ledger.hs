@@ -30,6 +30,10 @@ import Cardano.Ledger.Api (
 import Cardano.Ledger.Conway.Core (
     AlonzoEraScript (..),
  )
+import Cardano.Ledger.Conway.Governance (
+    ConwayGovState,
+    GovAction,
+ )
 import Cardano.Ledger.Core (
     TxOut,
     Value,
@@ -37,6 +41,9 @@ import Cardano.Ledger.Core (
 import Cardano.Ledger.Keys (
     KeyHash (..),
     KeyRole (..),
+ )
+import Cardano.Ledger.State (
+    GovState,
  )
 import Ogmios.Data.EraTranslation (
     MostRecentEra,
@@ -121,3 +128,13 @@ data ContextErrorInAnyEra
 instance Show ContextErrorInAnyEra where
     show (ContextErrorInAnyEra (_, e)) =
         show e
+
+-- | The governance state equality lets GHC rule out pre-Conway eras when
+-- matching on 'ShelleyBasedEra'.
+data GovActionInAnyEra
+    = forall era.
+        (GovState era ~ ConwayGovState era) =>
+      GovActionInAnyEra
+        ( ShelleyBasedEra era
+        , GovAction era
+        )
