@@ -25,6 +25,8 @@ math: true
 
 - The message of [`UnknownVoters`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3167/UnknownVoters) (`code=3167`) now also covers votes from constitutional committee members who are not part of the current committee. Before, it only said that the voters were unknown and had to register first, which does not help such a member.
 
+- ![TypeScript][] Query functions now reject with a `JSONRPCError` when Ogmios answers a query with an error. Before, every query function except `genesisConfiguration` and `networkStartTime` resolved to `undefined` instead.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
