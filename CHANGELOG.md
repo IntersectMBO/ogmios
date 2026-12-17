@@ -39,6 +39,8 @@ math: true
 
 - The JSON schema of `queryLedgerState/liveStakeDistribution` now has the `totalStake` of each stake pool, which Ogmios sends since 6.14.0.1. Before, standard JSON-schema validators rejected every answer with a stake pool. In the TypeScript client, the stake pools of `LiveStakeDistribution` have the new `totalStake` field.
 
+- The JSON schema of `RpcError`, the answer to a request that Ogmios cannot read or cannot run, now requires `message`. Before, it required a field named `string`, which no answer has, so no answer could match it. In the TypeScript client, `message` of `RpcError` is no longer optional.
+
 ### [6.15.0] - 2026-12-04
 
 #### Added

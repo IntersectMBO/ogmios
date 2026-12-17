@@ -2531,7 +2531,7 @@
       [ { "jsonrpc": "2.0"
         , "error":
           { "message": "Invalid request: invalid query."
-          , "code": "-32601"
+          , "code": -32601
           }
         }
       ]
@@ -2542,7 +2542,7 @@
         }
       , "error":
         { "type": "object"
-        , "required": [ "code", "string" ]
+        , "required": [ "code", "message" ]
         , "additionalProperties": false
         , "properties":
           { "code":

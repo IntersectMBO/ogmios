@@ -3732,7 +3732,7 @@ export interface RpcError {
     /**
      * A descriptive error message giving hints about the error.
      */
-    message?: string;
+    message: string;
     data?: unknown;
   };
   id?: unknown;
