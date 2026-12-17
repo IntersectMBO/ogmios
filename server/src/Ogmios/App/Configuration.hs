@@ -54,7 +54,8 @@ import Data.Aeson.Key
     ( Key
     )
 import Data.Aeson.Lens
-    ( _JSON'
+    ( _Array
+    , _JSON'
     , _String
     , _Value
     , key
@@ -191,20 +192,28 @@ readAlonzoGenesis configFile = do
             -- untouched: its FromJSON is invoked with isLenient=True, so it
             -- skips both the count and the by-name checks. It's primarily a
             -- testing affordance.
+            --
+            -- A PlutusV1 cost model written as an array, as cardano-testnet
+            -- writes it, has no names to fill in, so the genesis is decoded
+            -- as is.
         
             value :: Yaml.Value <- Yaml.decodeFileThrow (replaceFileName configFile genesisFile)
 
-            let (costModelsWithFutureParams, sourceParamNames) = withFutureParameters (value ^. getter)
-                  where
-                    getter = key "costModels" . key "PlutusV1" . _JSON'
+            case value ^? key "costModels" . key "PlutusV1" . _Array of
+                Just{} ->
+                    liftIO $ Yaml.decodeThrow (Yaml.encode value)
+                Nothing -> do
+                    let (costModelsWithFutureParams, sourceParamNames) = withFutureParameters (value ^. getter)
+                          where
+                            getter = key "costModels" . key "PlutusV1" . _JSON'
 
-            let valueWithPlaceholders = value & setter .~ Json.toJSON costModelsWithFutureParams
-                  where
-                    setter = key "costModels" . key "PlutusV1" . _Value
+                    let valueWithPlaceholders = value & setter .~ Json.toJSON costModelsWithFutureParams
+                          where
+                            setter = key "costModels" . key "PlutusV1" . _Value
 
-            genesis <- liftIO $ Yaml.decodeThrow (Yaml.encode valueWithPlaceholders)
+                    genesis <- liftIO $ Yaml.decodeThrow (Yaml.encode valueWithPlaceholders)
 
-            pure (withoutFutureParameters sourceParamNames genesis)
+                    pure (withoutFutureParameters sourceParamNames genesis)
   where
     withFutureParameters :: Map Text Int64  -> (Map Text Int64, Set Text)
     withFutureParameters genesisParams = foldr

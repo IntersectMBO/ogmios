@@ -43,6 +43,8 @@ math: true
 
 - ![TypeScript][] `SizeOfMempoolResponse` is no longer optional in the `Ogmios` type, like the other answers. The JSON schema listed it under an old name, `SizeAndCapacityResponse`.
 
+- `queryNetwork/genesisConfiguration` for the Alonzo era now returns the PlutusV1 cost model when the Alonzo genesis file writes it as a list of numbers, as cardano-testnet does. Before, that cost model came back empty (`"plutus:v1": []`).
+
 ### [6.15.0] - 2026-12-04
 
 #### Added
