@@ -190,8 +190,8 @@ readAlonzoGenesis configFile = do
             --
             -- The `extraConfig` field of AlonzoGenesis is intentionally left
             -- untouched: its FromJSON is invoked with isLenient=True, so it
-            -- skips both the count and the by-name checks. It's primarily a
-            -- testing affordance.
+            -- skips the count check (a cost model written with names must
+            -- still have every name). It's primarily a testing affordance.
             --
             -- A PlutusV1 cost model written as an array, as cardano-testnet
             -- writes it, has no names to fill in, so the genesis is decoded
