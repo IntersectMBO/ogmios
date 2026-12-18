@@ -16,6 +16,7 @@ const subTransactionId = process.env.DIJKSTRA_SUB_TX_ID
 const producerPid = process.env.DIJKSTRA_PRODUCER_PID
 const protocolParametersFile = process.env.DIJKSTRA_PROTOCOL_PARAMETERS
 const genesisFile = process.env.DIJKSTRA_GENESIS
+const alonzoGenesisFile = process.env.DIJKSTRA_ALONZO_GENESIS
 const plutusTransactionCbor = process.env.DIJKSTRA_PLUTUS_TX_CBOR
 const plutusTransactionId = process.env.DIJKSTRA_PLUTUS_TX_ID
 const plutusBudget = process.env.DIJKSTRA_PLUTUS_BUDGET
@@ -312,6 +313,34 @@ describeOnDevnet('Dijkstra devnet', () => {
         name === 'plutusV4CostModel' ? parameters.plutusCostModels['plutus:v4'] : fromOgmios[name](parameters)
       ]))
       expect(asNumbers(read)).toEqual(asNumbers(fromFile))
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  it('reads the same Alonzo genesis configuration as the genesis file', async () => {
+    if (alonzoGenesisFile === undefined) {
+      throw new Error('DIJKSTRA_ALONZO_GENESIS is not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    const { extraConfig, lovelacePerUTxOWord, ...fromFile } = JSON.parse(readFileSync(alonzoGenesisFile, 'utf8'))
+    // The names of the Alonzo genesis file that differ from the names of cardano-cli.
+    const cliNames: { [name: string]: string } = {
+      executionPrices: 'executionUnitPrices',
+      maxTxExUnits: 'maxTxExecutionUnits',
+      maxBlockExUnits: 'maxBlockExecutionUnits'
+    }
+    const context = await dummyInteractionContext()
+    try {
+      const genesis = await genesisConfiguration(context, 'alonzo')
+      const parameters = genesis.updatableParameters as unknown as ProtocolParameters
+      const read = Object.fromEntries(Object.keys(fromFile).map(name => [name, fromOgmios[cliNames[name] ?? name](parameters)]))
+      // The devnet starts in the Conway era, so the node uses the cost models of extraConfig over the ones of costModels.
+      // cardano-testnet writes the same PlutusV1 model in both places, so this check cannot tell which one Ogmios shows.
+      // The unit tests of the server check that with an extraConfig model that differs.
+      const costModels = { ...fromFile.costModels, ...extraConfig?.costModels }
+      expect(asNumbers(read)).toEqual(asNumbers({ ...fromFile, costModels }))
+      // Ogmios gives the deposit per byte, and the genesis file per word of 8 bytes.
+      expect(asNumbers(parameters.minUtxoDepositCoefficient)).toBe(Math.floor(lovelacePerUTxOWord / 8))
     } finally {
       context.socket.close()
     }

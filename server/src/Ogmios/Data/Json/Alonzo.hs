@@ -205,8 +205,11 @@ encodeGenesis x =
                     <> "plutusCostModels"
                     .= encodeCostModels
                         ( Al.mkCostModels
-                            ( Map.singleton Ledger.PlutusV1 (Al.agPlutusV1CostModel x)
-                                <> maybe mempty Al.costModelsValid (strictMaybe Nothing Al.aecCostModels (Al.agExtraConfig x))
+                            -- The cost models of 'extraConfig' replace the PlutusV1 one ('<>' keeps
+                            -- the left one). The node does the same when the chain starts in Alonzo
+                            -- or a later era, as with cardano-testnet.
+                            ( maybe mempty Al.costModelsValid (strictMaybe Nothing Al.aecCostModels (Al.agExtraConfig x))
+                                <> Map.singleton Ledger.PlutusV1 (Al.agPlutusV1CostModel x)
                             )
                         )
                     <> "scriptExecutionPrices"

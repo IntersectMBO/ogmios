@@ -21,9 +21,9 @@
 #   transaction and its id, and DIJKSTRA_SUB_OUTPUT_SPEND_CBOR set to the
 #   fourth transaction, and DIJKSTRA_PRODUCER_PID set to the process id of the
 #   node that makes the blocks, and DIJKSTRA_PROTOCOL_PARAMETERS set to a file
-#   with the protocol parameters from cardano-cli, and DIJKSTRA_GENESIS set to
-#   the Dijkstra genesis file of the devnet. Ogmios is connected to the other
-#   node, a relay.
+#   with the protocol parameters from cardano-cli, and DIJKSTRA_GENESIS and
+#   DIJKSTRA_ALONZO_GENESIS set to the Dijkstra and Alonzo genesis files of the
+#   devnet. Ogmios is connected to the other node, a relay.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -290,7 +290,8 @@ DIJKSTRA_PROPOSAL_TX_CBOR=$(jq -r .cborHex "$WORK/proposal.signed.json")
 DIJKSTRA_SUB_OUTPUT_SPEND_CBOR=$(jq -r .cborHex "$WORK/sub-output-spend.signed.json")
 DIJKSTRA_PRODUCER_PID=$(cat "$WORK/env/logs/node1/node.pid")
 DIJKSTRA_GENESIS="$WORK/env/dijkstra-genesis.json"
-export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PROPOSAL_TX_ID DIJKSTRA_PROPOSAL_TX_CBOR DIJKSTRA_SUB_OUTPUT_SPEND_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS
+DIJKSTRA_ALONZO_GENESIS="$WORK/env/alonzo-genesis.json"
+export DIJKSTRA_SUB_TX_ID DIJKSTRA_TX_ID DIJKSTRA_TX_CBOR DIJKSTRA_PLUTUS_TX_ID DIJKSTRA_PLUTUS_TX_CBOR DIJKSTRA_PLUTUS_BUDGET DIJKSTRA_PROPOSAL_TX_ID DIJKSTRA_PROPOSAL_TX_CBOR DIJKSTRA_SUB_OUTPUT_SPEND_CBOR DIJKSTRA_PRODUCER_PID DIJKSTRA_PROTOCOL_PARAMETERS DIJKSTRA_GENESIS DIJKSTRA_ALONZO_GENESIS
 echo "Built transaction $DIJKSTRA_TX_ID with sub-transaction $DIJKSTRA_SUB_TX_ID, and transactions $DIJKSTRA_PLUTUS_TX_ID and $DIJKSTRA_PROPOSAL_TX_ID."
 
 "$@"

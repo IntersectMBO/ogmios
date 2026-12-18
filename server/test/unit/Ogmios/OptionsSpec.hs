@@ -18,7 +18,8 @@ import Data.Aeson
     ( (.=)
     )
 import Data.Aeson.Lens
-    ( key
+    ( _JSON'
+    , key
     )
 import Data.List
     ( isInfixOf
@@ -70,9 +71,13 @@ import Test.Path.Util
     ( getProjectRoot
     )
 
+import qualified Cardano.Ledger.Alonzo.Genesis as Ledger
+import qualified Cardano.Ledger.Plutus as Ledger
 import qualified Data.Aeson as Json
 import qualified Data.Aeson.KeyMap as KeyMap
+import qualified Data.Map as Map
 import qualified Data.Text as T
+import qualified Ogmios.Data.Json.Alonzo as Alonzo
 import qualified Ogmios.Data.Json.Dijkstra as Dijkstra
 
 spec :: Spec
@@ -214,6 +219,35 @@ spec = parallel $ do
             forM_ fromOgmiosDijkstraGenesis $ \(name, fromOgmios) ->
                 (name, asNumbers <$> (parameters >>= fromOgmios))
                     `shouldBe` (name, asNumbers <$> KeyMap.lookup name file)
+
+        specify "Alonzo, PlutusV1 cost model written as a list (cardano-testnet 11.2.0)" $ do
+            genesis <- readAlonzoGenesis sectionedConfigFile
+            file <- Json.eitherDecodeFileStrict @Json.Value sectionedAlonzoGenesisFile >>= either fail pure
+            let written = file ^? key "costModels" . key "PlutusV1" . _JSON' :: Maybe [Int64]
+            (length <$> written) `shouldBe` Just 166
+            Just (Ledger.getCostModelParams (Ledger.agPlutusV1CostModel genesis)) `shouldBe` written
+
+        specify "Alonzo, PlutusV1 cost model written with names (mainnet)" $ do
+            genesis <- readAlonzoGenesis (getConfigFile "mainnet")
+            file <- Json.eitherDecodeFileStrict @Json.Value mainnetAlonzoGenesisFile >>= either fail pure
+            let written = file ^? key "costModels" . key "PlutusV1" . _JSON' :: Maybe (Map Text Int64)
+            (length <$> written) `shouldBe` Just 166
+            -- The cost model has the parameters in the order of the ledger's names.
+            let inLedgerOrder named = mapMaybe (`Map.lookup` named) (Ledger.costModelInitParamNames Ledger.PlutusV1)
+            Just (Ledger.getCostModelParams (Ledger.agPlutusV1CostModel genesis)) `shouldBe` (inLedgerOrder <$> written)
+
+        specify "Alonzo, the cost models of extraConfig replace the PlutusV1 one" $ do
+            file <- Json.eitherDecodeFileStrict @Json.Value sectionedAlonzoGenesisFile >>= either fail pure
+            -- A PlutusV1 cost model in extraConfig that differs from the one in costModels.
+            let written = file ^? key "costModels" . key "PlutusV1" . _JSON' :: Maybe [Int64]
+            let fromExtraConfig = maybe [] (fmap (+ 1)) written
+            length fromExtraConfig `shouldBe` 166
+            let withExtraConfig = file & key "extraConfig" . key "costModels" . key "PlutusV1" .~ Json.toJSON fromExtraConfig
+            genesis <- either fail pure (Json.eitherDecode @Ledger.AlonzoGenesis (Json.encode withExtraConfig))
+            let costModels = inefficientEncodingToValue (Alonzo.encodeGenesis genesis)
+                    ^? key "updatableParameters" . key "plutusCostModels"
+            (costModels >>= (^? key "plutus:v1")) `shouldBe` Just (Json.toJSON fromExtraConfig)
+            (costModels >>= (^? key "plutus:v2")) `shouldBe` (file ^? key "extraConfig" . key "costModels" . key "PlutusV2")
   where
     matrix =
         [ ( [], shouldFail )
@@ -453,6 +487,14 @@ sectionedConfigFile =
 sectionedDijkstraGenesisFile :: FilePath
 sectionedDijkstraGenesisFile =
     $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/dijkstra-genesis.json"
+
+sectionedAlonzoGenesisFile :: FilePath
+sectionedAlonzoGenesisFile =
+    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/alonzo-genesis.json"
+
+mainnetAlonzoGenesisFile :: FilePath
+mainnetAlonzoGenesisFile =
+    $(getProjectRoot) <> "/config/network/mainnet/genesis/alonzo.json"
 
 getConfigFile :: String -> FilePath
 getConfigFile network =
