@@ -106,6 +106,9 @@ import Data.Kind
 import Data.Map.Strict
     ( (!)
     )
+import Data.Maybe
+    ( fromMaybe
+    )
 import Data.Proxy
     ( Proxy (..)
     )
@@ -311,8 +314,10 @@ connectClient tr client vData addr = liftIO $ withIOManager $ \iocp -> do
         , nctHandshakeTracer = contramap TrHandshake tr
         }
 
+-- The fallback 'maxBound' can include versions still in development.
 nodeToClientV_Latest :: NodeToClientVersion
-nodeToClientV_Latest = maxBound
+nodeToClientV_Latest =
+    fromMaybe maxBound (snd (latestReleasedNodeVersion (Proxy @Block)))
 
 nodeToClientV_Min :: NodeToClientVersion
 nodeToClientV_Min = NodeToClientV_23
