@@ -212,7 +212,7 @@ encodeEntitiesFailure = \case
         encodeUnregisteredAccount "WithdrawalAccountsMissing" (unWithdrawals ws)
     Di.WithdrawalAccountsMissingFromOriginal ws ->
         encodeUnregisteredAccount "WithdrawalAccountsMissingFromOriginal" (unWithdrawals ws)
-    Di.WithdrawalAmountsInexactInLegacyMode ws ->
+    Di.WithdrawalPositiveNonDrainingAmountsInLegacyMode ws ->
         IncompleteWithdrawals { withdrawals = mismatchSupplied <$> NEMap.toMap ws }
     Di.WithdrawalAmountsExceedingOriginalBalance ws ->
         WithdrawalsExceedingOriginalBalance
@@ -332,8 +332,6 @@ encodePoolFailure = \case
         Mismatch { mismatchExpected = lastValidEpoch } ->
             let firstInvalidEpoch = addEpochInterval lastValidEpoch (EpochInterval 1) in
             InvalidStakePoolRetirementEpoch { currentEpoch, listedEpoch, firstInvalidEpoch }
-    Di.StakePoolCostTooLowPOOL (Mismatch declaredCost minimumPoolCost) ->
-        StakePoolCostTooLow { declaredCost, minimumPoolCost }
     Di.WrongNetworkPOOL (Mismatch _ expectedNetwork) poolId ->
         let invalidEntities = DiscriminatedPoolRegistrationCertificate poolId in
         NetworkMismatch { expectedNetwork, invalidEntities }
@@ -343,6 +341,8 @@ encodePoolFailure = \case
         StakePoolVrfKeyAlreadyRegistered { poolId, vrfKeyHash }
     Di.BlsKeyInvalidProofOfPossession poolId blsKey ->
         BlsKeyInvalidProofOfPossession { poolId, blsKey }
+    Di.BlsKeyAlreadyRegistered poolId blsKey ->
+        BlsKeyAlreadyRegistered { poolId, blsKey }
 
 encodeSubLedgersFailure
     :: Di.DijkstraSubLedgersPredFailure DijkstraEra

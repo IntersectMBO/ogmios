@@ -43,6 +43,9 @@ import Ouroboros.Consensus.Cardano.Block
 import Ouroboros.Consensus.Protocol.Praos
     ( PraosCrypto
     )
+import Ouroboros.Consensus.Protocol.Praos2
+    ( LeiosCrypto
+    )
 import Ouroboros.Network.Block
     ( Point (..)
     , Tip (..)
@@ -58,6 +61,7 @@ import qualified Data.Aeson as Json
 -- Only used for logging
 instance
     ( PraosCrypto crypto
+    , LeiosCrypto crypto
     , TPraos.PraosCrypto crypto
     ) =>
     ToJSON

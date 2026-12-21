@@ -58,8 +58,8 @@ module Ogmios.Data.Protocol.TxMonitor
     , _encodeReleaseMempoolResponse
 
      -- * Re-exports
-    , GenTx
     , GenTxId
+    , LocalTxMonitorTx
     , MempoolSizeAndCapacity (..)
     , SlotNo (..)
     ) where
@@ -69,11 +69,13 @@ import Ogmios.Data.Json.Prelude hiding
     )
 
 import Cardano.Network.Protocol.NodeToClient
-    ( GenTx
-    , GenTxId
+    ( GenTxId
     )
 import Cardano.Slotting.Slot
     ( SlotNo (..)
+    )
+import Ouroboros.Consensus.Ledger.SupportsMempool
+    ( LocalTxMonitorTx
     )
 import Ouroboros.Network.Protocol.LocalTxMonitor.Type
     ( MempoolSizeAndCapacity (..)
@@ -125,7 +127,7 @@ data TxMonitorCodecs block = TxMonitorCodecs
 mkTxMonitorCodecs
     :: Rpc.Options
     -> (GenTxId block -> Json)
-    -> (GenTx block -> Json)
+    -> (LocalTxMonitorTx block -> Json)
     -> TxMonitorCodecs block
 mkTxMonitorCodecs opts encodeTxId encodeTx =
     TxMonitorCodecs
@@ -255,25 +257,25 @@ data NextTransactionResponse block
         { nextId :: Maybe (GenTxId block)
         }
     | NextTransactionResponseTx
-        { nextTx :: Maybe (GenTx block)
+        { nextTx :: Maybe (LocalTxMonitorTx block)
         }
 
     | NextTransactionMustAcquireFirst
     deriving (Generic)
 deriving instance
     ( Show (GenTxId block)
-    , Show (GenTx block)
+    , Show (LocalTxMonitorTx block)
     ) => Show (NextTransactionResponse block)
 deriving instance
     ( Eq (GenTxId block)
-    , Eq (GenTx block)
+    , Eq (LocalTxMonitorTx block)
     ) => Eq (NextTransactionResponse block)
 
 _encodeNextTransactionResponse
     :: forall block. ()
     => Rpc.Options
     -> (GenTxId block -> Json)
-    -> (GenTx block -> Json)
+    -> (LocalTxMonitorTx block -> Json)
     -> Rpc.Response (NextTransactionResponse block)
     -> Json
 _encodeNextTransactionResponse opts encodeTxId encodeTx =

@@ -67,7 +67,7 @@ import Ogmios.Control.MonadSTM
 import Ogmios.Data.Json
     ( Json
     , encodeGenTxId
-    , encodeTx
+    , encodeLocalTxMonitorTx
     )
 import Ogmios.Data.Json.Orphans
     ()
@@ -78,9 +78,9 @@ import Ogmios.Data.Json.Prelude
     )
 import Ogmios.Data.Protocol.TxMonitor
     ( AcquireMempool (..)
-    , GenTx
     , GenTxId
     , HasTransaction (..)
+    , LocalTxMonitorTx
     , NextTransaction (..)
     , NextTransactionFields (..)
     , ReleaseMempool (..)
@@ -90,7 +90,8 @@ import Ogmios.Data.Protocol.TxMonitor
     , mkTxMonitorCodecs
     )
 import Ouroboros.Consensus.Cardano.Block
-    ( TxId (..)
+    ( GenTx
+    , TxId (..)
     )
 import Ouroboros.Consensus.Ledger.SupportsMempool
     ( HasTxId (..)
@@ -125,6 +126,7 @@ import Test.Generators
     , genTxId
     , generateWith
     , reasonablySized
+    , toLocalTxMonitorTx
     )
 import Test.Hspec
     ( Spec
@@ -176,7 +178,7 @@ spec = parallel $ do
                 & cover 1 (nextThenHas False msgs) "NextTransaction then HasTransaction"
             )
       where
-        p msgs = prop_inIOSim $ withTxMonitorClient (encodeTx (MetadataNoSchema, omitOptionalCbor)) $ \send receive -> do
+        p msgs = prop_inIOSim $ withTxMonitorClient (encodeLocalTxMonitorTx (MetadataNoSchema, omitOptionalCbor)) $ \send receive -> do
             send $ acquireMempool Nothing
             expectRpcResponse isAcquireMempoolResponse receive Json.Null
             forM_ msgs  $ \(msg, mirror, predicate) -> do
@@ -214,7 +216,7 @@ spec = parallel $ do
                 & cover 1 ("SizeOfMempool" == showTxMonitorMessage arg) "SizeOfMempool"
             )
       where
-        p (msg, mirror, _) = prop_inIOSim $ withTxMonitorClient (encodeTx (MetadataNoSchema, omitOptionalCbor)) $ \send receive -> do
+        p (msg, mirror, _) = prop_inIOSim $ withTxMonitorClient (encodeLocalTxMonitorTx (MetadataNoSchema, omitOptionalCbor)) $ \send receive -> do
             send msg
             expectRpcResponse isMustAcquireFirst receive (toJSON mirror)
 
@@ -238,11 +240,11 @@ spec = parallel $ do
             send $ sizeOfMempool Nothing
             expectRpcResponse isSizeOfMempoolResponse receive Json.Null
 
-type Protocol = LocalTxMonitor (GenTxId Block) (GenTx Block) SlotNo
+type Protocol = LocalTxMonitor (GenTxId Block) (LocalTxMonitorTx Block) SlotNo
 
 withTxMonitorClient
     :: (MonadCatch m, MonadEvaluate m, MonadOuroboros m)
-    => (GenTx Block -> Json)
+    => (LocalTxMonitorTx Block -> Json)
     -> ((TxMonitorMessage Block -> m ()) ->  m Json -> m a)
     -> StdGen
     -> m a
@@ -294,7 +296,7 @@ txMonitorMockPeer seed Codec{ encode, decode } (recv, send) = flip evalStateT (s
                     error "NextTransaction before acquiring."
                 Just xs | length xs > cursor -> do
                     modifyRight (\st -> st { cursor = succ cursor })
-                    let msg = TxMonitor.MsgReplyNextTx (Just (xs !! cursor))
+                    let msg = TxMonitor.MsgReplyNextTx (Just (toLocalTxMonitorTx (xs !! cursor)))
                     pure $ Just $ encode msg
                 Just _ -> do
                     let msg = TxMonitor.MsgReplyNextTx Nothing

@@ -188,7 +188,7 @@ spec = do
                 `shouldBe` wrongNetworkError
 
         specify "partial withdrawal in legacy mode" $ do
-            let failure = Di.WithdrawalAmountsInexactInLegacyMode (NEMap.singleton accountA partialWithdrawal)
+            let failure = Di.WithdrawalPositiveNonDrainingAmountsInLegacyMode (NEMap.singleton accountA partialWithdrawal)
             encodeSubmissionError (inLedger inDijkstra failure)
                 `shouldBe` partialWithdrawalError
 

@@ -28,6 +28,7 @@ import qualified Cardano.Ledger.Shelley.TxWits as Sh
 import qualified Cardano.Ledger.Shelley.UTxO as Sh
 
 import qualified Cardano.Ledger.Allegra.Scripts as Al
+import qualified Cardano.Ledger.Allegra.Tx as Al
 import qualified Cardano.Ledger.Allegra.TxAuxData as Al
 import qualified Cardano.Ledger.Allegra.TxBody as Al
 
@@ -154,7 +155,7 @@ encodeTx (fmt, opts) x =
             <> encodeWitnessSet opts (snd <$> auxiliary) (x ^. Ledger.witsTxL)
             <> if includeTransactionCbor opts
                 then
-                    "cbor" .= encodeByteStringBase16 (encodeCbor @AllegraEra x)
+                    "cbor" .= encodeByteStringBase16 (encodeCbor @AllegraEra (Al.unAllegraTx x))
                 else
                     mempty
         )

@@ -15,6 +15,9 @@ import Cardano.Ledger.Coin
 import Cardano.Ledger.Mary.Value
     ( MaryValue (..)
     )
+import Cardano.Ledger.MempoolTx.Internal
+    ( MempoolTx (UnsafeMkMempoolTx)
+    )
 import Ogmios.App.Protocol.TxSubmission
     ( ExecutionUnitsEvaluator (..)
     , SomeEvaluationInAnyEra (..)
@@ -56,12 +59,20 @@ import Ogmios.Data.Protocol.TxSubmission
     , mergeUtxo
     , utxoFromMempool
     )
+import Data.SOP.Strict
+    ( NS (..)
+    )
 import Ouroboros.Consensus.Cardano.Block
     ( CardanoBlock
     , GenTx (..)
     )
+import Ouroboros.Consensus.HardFork.Combinator
+    ( LocalTxMonitorTx (HardForkLocalTxMonitorTx)
+    , OneEraLocalTxMonitorTx (..)
+    )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
-    ( mkShelleyTx
+    ( LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
+    , mkShelleyTx
     )
 import Ouroboros.Network.Protocol.LocalTxMonitor.Client
     ( LocalTxMonitorClient (..)
@@ -250,8 +261,8 @@ prop_mempool_across_eras =
                 & inputsTxBodyL .~ Set.singleton spent
                 & outputsTxBodyL .~ fromList [dijkstraOut]
 
-            mempool :: [GenTx (CardanoBlock StandardCrypto)]
-            mempool = [GenTxConway (mkShelleyTx conwayTx), GenTxDijkstra (mkShelleyTx dijkstraTx)]
+            mempool :: [LocalTxMonitorTx (CardanoBlock StandardCrypto)]
+            mempool = [monitoredConway conwayTx, monitoredDijkstra dijkstraTx]
 
             expected :: Map TxIn (BabbageTxOut DijkstraEra)
             expected = Map.fromList $
@@ -287,8 +298,8 @@ prop_mempool_sub_transactions =
                 & outputsTxBodyL .~ fromList [topOut]
                 & subTransactionsTxBodyL .~ OMap.singleton subTx
 
-            mempool :: [GenTx (CardanoBlock StandardCrypto)]
-            mempool = [GenTxDijkstra (mkShelleyTx earlierTx), GenTxDijkstra (mkShelleyTx topTx)]
+            mempool :: [LocalTxMonitorTx (CardanoBlock StandardCrypto)]
+            mempool = [monitoredDijkstra earlierTx, monitoredDijkstra topTx]
 
             expected :: Map TxIn (BabbageTxOut DijkstraEra)
             expected = Map.fromList $
@@ -333,5 +344,15 @@ spec_mempool_snapshots = do
         ThreadBlocked reason | reason /= BlockedOnSTM -> yield >> settledStatus thread
         status -> pure status
 
-    tx :: GenTx (CardanoBlock StandardCrypto)
-    tx = GenTxConway (mkShelleyTx (mkBasicTx mkBasicTxBody :: Tx TopTx ConwayEra))
+    tx :: LocalTxMonitorTx (CardanoBlock StandardCrypto)
+    tx = monitoredConway (mkBasicTx mkBasicTxBody)
+
+monitoredConway :: Tx TopTx ConwayEra -> LocalTxMonitorTx (CardanoBlock StandardCrypto)
+monitoredConway =
+    HardForkLocalTxMonitorTx . OneEraLocalTxMonitorTx
+        . S . S . S . S . S . S . Z . ShelleyLocalTxMonitorTx . UnsafeMkMempoolTx
+
+monitoredDijkstra :: Tx TopTx DijkstraEra -> LocalTxMonitorTx (CardanoBlock StandardCrypto)
+monitoredDijkstra =
+    HardForkLocalTxMonitorTx . OneEraLocalTxMonitorTx
+        . S . S . S . S . S . S . S . Z . ShelleyLocalTxMonitorTx

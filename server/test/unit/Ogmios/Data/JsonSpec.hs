@@ -33,11 +33,14 @@ import Cardano.Ledger.Conway (
 import Cardano.Ledger.Conway.TxInfo (
     ConwayContextError,
  )
+import Cardano.Base.Bytes (
+    byteArrayFromByteString,
+ )
 import Cardano.Ledger.Dijkstra (
     DijkstraEra,
  )
-import Cardano.Ledger.Dijkstra.Tx (
-    unDijkstraTx,
+import Cardano.Ledger.MempoolTx (
+    unwrapMempoolTx,
  )
 import Cardano.Ledger.Dijkstra.TxInfo (
     DijkstraContextError,
@@ -93,7 +96,7 @@ import Ogmios.Data.Json (
     encodePoint,
     encodeSubmitTransactionError,
     encodeTip,
-    encodeTx,
+    encodeLocalTxMonitorTx,
     encodeTxId,
     inefficientEncodingToValue,
     jsonToByteString,
@@ -212,6 +215,7 @@ import Ouroboros.Consensus.Cardano.Block (
  )
 import Ouroboros.Consensus.Ledger.SupportsMempool (
     ConvertRawTxId (..),
+    LocalTxMonitorTx,
     txId,
  )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool (
@@ -243,6 +247,7 @@ import Test.Generators (
     genEpochResult,
     genEvaluateTransactionResponse,
     genGenTxId,
+    genLocalTxMonitorTx,
     genGenesisConfig,
     genGovStateResult,
     genHardForkApplyTxErr,
@@ -252,6 +257,7 @@ import Test.Generators (
     genPParamsResult,
     genPoint,
     genPointResultPraos,
+    genPointResultPraos2,
     genPointResultTPraos,
     genPoolDistrResult,
     genPoolParametersResult,
@@ -560,15 +566,15 @@ spec = do
             -- A real transaction from a local testnet, made with cardano-cli.
             hex <- readFileBS ($(getProjectRoot) <> "/test/golden/Transaction_Dijkstra_1.cbor.hex")
             tx <-
-                either (fail . show) pure
+                either (fail . show) (pure . unwrapMempoolTx)
                     $ Binary.decodeFullAnnotator
                         (eraProtVerLow @DijkstraEra)
                         "Tx"
-                        Binary.decCBOR
+                        (Binary.decCBOR @(Binary.Annotator (Ledger.MempoolTx DijkstraEra)))
                         (toLazy $ unsafeDecodeBase16 $ T.strip $ decodeUtf8 hex)
             let json =
                     inefficientEncodingToValue
-                        $ Dijkstra.encodeTx (MetadataNoSchema, includeAllCbor) (unDijkstraTx tx)
+                        $ Dijkstra.encodeTx (MetadataNoSchema, includeAllCbor) tx
             expected <- decodeFileThrow "Transaction_Dijkstra_1.json"
             json `shouldBe` expected
             refs <- unsafeReadSchemaRef "cardano.json#/definitions/Transaction"
@@ -735,13 +741,13 @@ spec = do
 
         validateToJSON
             (arbitrary @(Rpc.Response (NextTransactionResponse Block)))
-            (_encodeNextTransactionResponse Rpc.defaultOptions encodeGenTxId (encodeTx (MetadataNoSchema, omitOptionalCbor)))
+            (_encodeNextTransactionResponse Rpc.defaultOptions encodeGenTxId (encodeLocalTxMonitorTx (MetadataNoSchema, omitOptionalCbor)))
             (10, "NextTransactionResponse")
             "ogmios.json#/properties/NextTransactionResponse"
 
         validateToJSON
             (arbitrary @(Rpc.Response (NextTransactionResponse Block)))
-            (_encodeNextTransactionResponse Rpc.defaultOptions encodeGenTxId (encodeTx (MetadataDetailedSchema, omitOptionalCbor)))
+            (_encodeNextTransactionResponse Rpc.defaultOptions encodeGenTxId (encodeLocalTxMonitorTx (MetadataDetailedSchema, omitOptionalCbor)))
             (10, "NextTransactionResponse")
             "ogmios.json#/properties/NextTransactionResponse"
 
@@ -821,7 +827,7 @@ spec = do
             (SomeShelleyEra ShelleyBasedEraConway)
             "tip"
             Nothing
-            (parseQueryLedgerTip genPointResultTPraos genPointResultPraos)
+            (parseQueryLedgerTip genPointResultTPraos genPointResultPraos genPointResultPraos2)
 
         validateLedgerStateQuery
             0
@@ -1163,7 +1169,7 @@ spec = do
             (parseQueryNetworkGenesisConfiguration genGenesisConfig)
 
         byronGenesis <-
-            runIO $ readByronGenesis $ $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/configuration.yaml"
+            runIO $ readByronGenesis $ $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.5.0/configuration.yaml"
         validateGenesisConfigurationAnswer
             "Byron"
             (QueryResponse (Byron.encodeGenesisData byronGenesis))
@@ -1396,6 +1402,9 @@ instance Arbitrary (Tip Block) where
 instance Arbitrary (GenTx Block) where
     arbitrary = genTx
 
+instance Arbitrary (LocalTxMonitorTx Block) where
+    arbitrary = genLocalTxMonitorTx
+
 instance Arbitrary (GenTxId Block) where
     arbitrary = genGenTxId
 
@@ -1482,7 +1491,7 @@ propBinaryDataRoundtrip dat =
      in case decodeBase16 . T.encodeUtf8 <$> Json.decode (toLazy json) of
             Just (Right bytes) ->
                 let
-                    dataFromBytes = Ledger.makeBinaryData (toShort bytes)
+                    dataFromBytes = Ledger.makeBinaryData (byteArrayFromByteString bytes)
                     originalData = Ledger.dataToBinaryData dat
                  in
                     conjoin
@@ -1499,13 +1508,13 @@ unsafeDataFromBytes :: (Era era) => ByteString -> Ledger.Data era
 unsafeDataFromBytes =
     either (error . show) Ledger.binaryDataToData
         . Ledger.makeBinaryData
-        . either error toShort
+        . either error byteArrayFromByteString
         . decodeBase16
 
 genDijkstraTx :: Gen (Ledger.Tx Ledger.TopTx DijkstraEra)
 genDijkstraTx =
     genTx `suchThatMap` \case
-        GenTxDijkstra (ShelleyTx _ tx) -> Just tx
+        GenTxDijkstra (ShelleyTx _ tx) -> Just (unwrapMempoolTx tx)
         _ -> Nothing
 
 -- | Each field that is not empty in the transaction is in the JSON, with the
@@ -1515,7 +1524,7 @@ genDijkstraTx =
 -- holds in each sub-transaction.
 propNoFieldDropped :: Ledger.Tx Ledger.TopTx DijkstraEra -> Property
 propNoFieldDropped tx =
-    case inefficientEncodingToValue (Dijkstra.encodeTx (MetadataNoSchema, omitOptionalCbor) (unDijkstraTx tx)) of
+    case inefficientEncodingToValue (Dijkstra.encodeTx (MetadataNoSchema, omitOptionalCbor) tx) of
         Json.Object json ->
             conjoin (topLevelFields json <> sharedFields json tx <> subTransactions json)
                 & counterexample (decodeUtf8 $ Json.encodePretty json)
@@ -1562,7 +1571,7 @@ sharedFields json tx =
     , hasItems sizeOfEach json "mint" (sum (length <$> mint))
     , hasItems size json "requiredExtraSignatories" (count isKey guards)
     , hasItems size json "guards" (length guards)
-    , hasItems size json "topLevelGuards" (length (body ^. Di.requiredTopLevelGuardsL))
+    , hasItems size json "topLevelGuards" (length (body ^. Di.requiredTopLevelGuardsTxBodyL))
     , hasItems present json "network" (length (body ^. Ledger.networkIdTxBodyL))
     , hasItems present json "scriptIntegrityHash" (length (body ^. Ledger.scriptIntegrityHashTxBodyL))
     , hasItems size json "validityInterval" (count isSJust [invalidBefore, invalidAfter])
@@ -1586,7 +1595,7 @@ sharedFields json tx =
     nestedValues =
         Map.fromList
             [ ([Json.Key "topLevelGuards", Json.Index i, Json.Key "datum"], inefficientEncodingToValue (Alonzo.encodeData datum))
-            | (i, (_, SJust datum)) <- zip [0 ..] (Map.toList (body ^. Di.requiredTopLevelGuardsL))
+            | (i, (_, SJust datum)) <- zip [0 ..] (Map.toList (body ^. Di.requiredTopLevelGuardsTxBodyL))
             ]
             <> mconcat
                 [ leaves [Json.Key "credits", textKey (Shelley.stringifyRewardAcnt account)] (inefficientEncodingToValue (encodeCoin amount))

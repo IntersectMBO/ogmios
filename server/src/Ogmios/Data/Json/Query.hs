@@ -104,6 +104,9 @@ module Ogmios.Data.Json.Query (
 
 import Ogmios.Data.Json.Prelude
 
+import Cardano.Base.Bytes (
+    byteArrayFromByteString,
+ )
 import Cardano.Crypto.Hash (
     hashFromBytes,
     hashFromTextAsHex,
@@ -126,6 +129,7 @@ import Cardano.Ledger.Alonzo.Genesis (
  )
 import Cardano.Ledger.Api.State.Query (
     CommitteeMembersState,
+    QueryResultNonMyopicMemberRewards (..),
  )
 import Cardano.Ledger.Babbage (
 
@@ -251,7 +255,10 @@ import Ouroboros.Consensus.Protocol.Abstract (
  )
 import Ouroboros.Consensus.Protocol.Praos (
     PraosCrypto,
-    PraosState (..),
+    PolyPraosState (..),
+ )
+import Ouroboros.Consensus.Protocol.Praos2 (
+    LeiosCrypto,
  )
 import Ouroboros.Consensus.Protocol.TPraos (
     TPraosState (..),
@@ -265,7 +272,6 @@ import Ouroboros.Consensus.Shelley.Ledger.Config (
  )
 import Ouroboros.Consensus.Shelley.Ledger.Query (
     BlockQuery (..),
-    NonMyopicMemberRewards (..),
  )
 import Ouroboros.Consensus.Shelley.Protocol.Abstract (
     ProtoCrypto,
@@ -483,7 +489,7 @@ instance FromJSON (Query Proxy (CardanoBlock StandardCrypto)) where
                     "LedgerState/stakePoolsPerformances" ->
                         parseQueryLedgerStakePoolsPerformances id queryParams
                     "LedgerState/tip" ->
-                        parseQueryLedgerTip (const id) (const id) queryParams
+                        parseQueryLedgerTip (const id) (const id) (const id) queryParams
                     "LedgerState/utxo" ->
                         parseQueryLedgerUtxoByOutputReference (const id) queryParams
                             <|> parseQueryLedgerUtxoByAddress (const id) queryParams
@@ -710,9 +716,9 @@ encodeMismatchEraInfo =
     encodeEraMismatch . mkEraMismatch
 
 encodeNonMyopicMemberRewards ::
-    NonMyopicMemberRewards ->
+    QueryResultNonMyopicMemberRewards ->
     Json
-encodeNonMyopicMemberRewards (NonMyopicMemberRewards nonMyopicMemberRewards) =
+encodeNonMyopicMemberRewards (QueryResultNonMyopicMemberRewards nonMyopicMemberRewards) =
     encodeMap encodeKey encodeVal nonMyopicMemberRewards
   where
     encodeKey = either Shelley.stringifyCoin Shelley.stringifyCredential
@@ -875,8 +881,8 @@ deserialisePartialNewEpochState (Serialised bytes) =
             <! From
             <! From
             <! From
-            <! D decodePartialEpochState
             <! From
+            <! D decodePartialEpochState
             <! From
             <! From
 
@@ -903,9 +909,10 @@ deserialisePartialNewEpochState (Serialised bytes) =
             (Binary.Decoder s)
             (Ledger.LedgerState era)
     decodePartialLedgerState =
-        Binary.decodeRecordNamedT "LedgerState" (const 2) $ do
+        Binary.decodeRecordNamedT "LedgerState" (const 3) $ do
             cert <- Binary.decSharePlusCBOR
             utxo <- Binary.decSharePlusCBOR
+            lastEbAnnouncement <- lift decCBOR
             pure
                 $ Ledger.LedgerState
                     Ledger.UTxOState
@@ -917,6 +924,7 @@ deserialisePartialNewEpochState (Serialised bytes) =
                         , Ledger.utxosDonation = Ledger.utxosDonation utxo
                         }
                     cert
+                    lastEbAnnouncement
 
 encodeSafeZone ::
     SafeZone ->
@@ -1270,9 +1278,10 @@ parseQueryLedgerTip ::
     () =>
     (forall era. (Typeable era) => Proxy era -> GenResult crypto f (Point (ShelleyBlock (TPraos crypto) era))) ->
     (forall era. (Typeable era) => Proxy era -> GenResult crypto f (Point (ShelleyBlock (Praos crypto) era))) ->
+    (forall era. (Typeable era) => Proxy era -> GenResult crypto f (Point (ShelleyBlock (Praos2 crypto) era))) ->
     Json.Value ->
     Json.Parser (QueryInEra f (CardanoBlock crypto))
-parseQueryLedgerTip genResultInEraTPraos genResultInEraPraos =
+parseQueryLedgerTip genResultInEraTPraos genResultInEraPraos genResultInEraPraos2 =
     let query = "tip"
      in Json.withObject (toString @Text query) $ \obj -> do
             guard (null obj) $> \case
@@ -1316,8 +1325,8 @@ parseQueryLedgerTip genResultInEraTPraos genResultInEraPraos =
                     Just
                         $ SomeStandardQuery
                             (LSQ.BlockQuery (QueryIfCurrentDijkstra GetLedgerTip))
-                            (eraMismatchOrResult (encodePoint . castPoint @(Praos crypto)))
-                            (genResultInEraPraos (Proxy @DijkstraEra))
+                            (eraMismatchOrResult (encodePoint . castPoint @(Praos2 crypto)))
+                            (genResultInEraPraos2 (Proxy @DijkstraEra))
 
 parseQueryLedgerTreasuryAndReserves ::
     forall crypto f.
@@ -1419,7 +1428,7 @@ parseQueryLedgerDump genResult =
 
 parseQueryLedgerNonces ::
     forall crypto f.
-    () =>
+    (crypto ~ StandardCrypto) =>
     (forall era. (Typeable era) => Proxy era -> GenResult crypto f (ChainDepState (EraProto era))) ->
     Json.Value ->
     Json.Parser (QueryInEra f (CardanoBlock crypto))
@@ -1489,7 +1498,7 @@ parseQueryLedgerNonces genResult =
         tickn = TPraos.csTickn st
 
     encodePraosState ::
-        PraosState ->
+        PolyPraosState proto ->
         Json
     encodePraosState st =
         encodeObject
@@ -1505,7 +1514,7 @@ parseQueryLedgerNonces genResult =
 
 parseQueryLedgerOperationalCertificates ::
     forall crypto f.
-    () =>
+    (crypto ~ StandardCrypto) =>
     (forall era. (Typeable era) => Proxy era -> GenResult crypto f (ChainDepState (EraProto era))) ->
     Json.Value ->
     Json.Parser (QueryInEra f (CardanoBlock crypto))
@@ -1565,7 +1574,7 @@ parseQueryLedgerOperationalCertificates genResult =
         TPraos.PrtclState certificates _ _ = TPraos.csProtocol st
 
     encodePraosState ::
-        PraosState ->
+        PolyPraosState proto ->
         Json
     encodePraosState =
         encodeMap (Shelley.stringifyPoolId . coerceKeyRole) encodeWord64 . praosStateOCertCounters
@@ -1573,7 +1582,7 @@ parseQueryLedgerOperationalCertificates genResult =
 parseQueryLedgerProjectedRewards ::
     forall crypto f.
     () =>
-    GenResult crypto f NonMyopicMemberRewards ->
+    GenResult crypto f QueryResultNonMyopicMemberRewards ->
     Json.Value ->
     Json.Parser (QueryInEra f (CardanoBlock crypto))
 parseQueryLedgerProjectedRewards genResult =
@@ -2623,7 +2632,7 @@ decodeAssetName ::
     Text ->
     Json.Parser Ledger.Mary.AssetName
 decodeAssetName =
-    fmap (Ledger.Mary.AssetName . toShort) . decodeBase16 . encodeUtf8
+    Json.parseJSON . Json.String
 
 decodeBinaryData ::
     forall era.
@@ -2903,7 +2912,7 @@ decodeScript decodeNativeScriptInEra v =
                                         , "it without '" <> lang <> "' JSON key."
                                         ]
                 fail (toString (err <> hint))
-            pure (Ledger.Alonzo.PlutusBinary $ toShort bytes)
+            pure (Ledger.Alonzo.PlutusBinary $ byteArrayFromByteString bytes)
 
     decodeRawScript :: forall s. Binary.Decoder s ByteString
     decodeRawScript = do
@@ -2927,6 +2936,7 @@ decodeScript decodeNativeScriptInEra v =
 decodeSerializedTransaction ::
     forall crypto constraint.
     ( PraosCrypto crypto
+    , LeiosCrypto crypto
     , TPraos.PraosCrypto crypto
     , crypto ~ StandardCrypto
     , constraint ~ (MostRecentEra (CardanoBlock crypto) ~ DijkstraEra)

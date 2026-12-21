@@ -243,6 +243,7 @@ export type SubmitTransactionFailure =
   | SubmitTransactionFailureWithdrawalsExceedingBalance
   | SubmitTransactionFailureBalancesOutsideIntervals
   | SubmitTransactionFailureStakePoolVrfKeyAlreadyRegistered
+  | SubmitTransactionFailureBlsKeyAlreadyRegistered
   | SubmitTransactionFailureUnexpectedMempoolError
   | SubmitTransactionFailureUnrecognizedCertificateType;
 export type Era = "byron" | "shelley" | "allegra" | "mary" | "alonzo" | "babbage" | "conway" | "dijkstra";
@@ -1011,7 +1012,7 @@ export interface ProposedProtocolParameters {
   perasTargetCommitteeSize?: UInt16;
   perasBootstrapRound?: UInt32 | null;
   perasQuorumThresholdSafetyMargin?: Ratio;
-  referenceInputsCostPerMultiAssetPolicy?: ValueAdaOnly;
+  referenceInputsCostPerMultiAssetByte?: UInt64;
   referenceInputsCostPerDatumByte?: UInt64;
   maxValueSize?: {
     bytes: UInt64;
@@ -1399,8 +1400,19 @@ export interface BlockPraos {
   };
   slot: Slot;
   transactions?: Transaction[];
-  protocol: {
-    version: ProtocolVersion;
+  protocol:
+    | {
+        version: ProtocolVersion;
+      }
+    | LeiosProtocol;
+  leios?: {
+    blockBodyContainsLeiosCert: boolean;
+    ebReferencesAnnouncement?: {
+      hash: DigestBlake2B256;
+      size: {
+        bytes: UInt64;
+      };
+    };
   };
   issuer: {
     verificationKey: VerificationKey;
@@ -1412,6 +1424,12 @@ export interface BlockPraos {
 export interface CertifiedVrf {
   proof?: VrfProof;
   output?: VrfOutput;
+}
+export interface LeiosProtocol {
+  version: {
+    major: UInt32;
+  };
+  softwareTag: UInt32;
 }
 /**
  * Certificate identifying a stake pool operator.
@@ -2365,6 +2383,19 @@ export interface SubmitTransactionFailureStakePoolVrfKeyAlreadyRegistered {
   };
 }
 /**
+ * A stake pool registration carries a BLS key that another stake pool already uses. Each stake pool needs its own BLS key. The field 'data.stakePool.id' indicates the stake pool, and 'data.blsKey' contains the key and proof found in the certificate.
+ */
+export interface SubmitTransactionFailureBlsKeyAlreadyRegistered {
+  code: 3177;
+  message: string;
+  data: {
+    stakePool: {
+      id: StakePoolId;
+    };
+    blsKey: BlsKey;
+  };
+}
+/**
  * A transaction was rejected due to custom rules that prevented it from entering the mempool. A justification is given as 'data.error'.
  */
 export interface SubmitTransactionFailureUnexpectedMempoolError {
@@ -2486,7 +2517,7 @@ export interface EvaluateTransactionFailureNodeTipTooOld {
   };
 }
 /**
- * The transaction is malformed or missing information; making evaluation impossible.
+ * The transaction is malformed, is missing information, or cannot be upgraded to the era of the network; making evaluation impossible.
  */
 export interface EvaluateTransactionFailureCannotCreateEvaluationContext {
   code: 3004;
@@ -3138,7 +3169,7 @@ export interface ProtocolParameters {
   perasTargetCommitteeSize?: UInt16;
   perasBootstrapRound?: UInt32 | null;
   perasQuorumThresholdSafetyMargin?: Ratio;
-  referenceInputsCostPerMultiAssetPolicy?: ValueAdaOnly;
+  referenceInputsCostPerMultiAssetByte?: UInt64;
   referenceInputsCostPerDatumByte?: UInt64;
   stakePoolVotingThresholds?: StakePoolVotingThresholds;
   constitutionalCommitteeMinSize?: UInt16;
@@ -3542,7 +3573,7 @@ export interface GenesisDijkstra {
     perasTargetCommitteeSize: UInt16;
     perasBootstrapRound: UInt32 | null;
     perasQuorumThresholdSafetyMargin: Ratio;
-    referenceInputsCostPerMultiAssetPolicy: ValueAdaOnly;
+    referenceInputsCostPerMultiAssetByte: UInt64;
     referenceInputsCostPerDatumByte: UInt64;
   };
 }

@@ -149,6 +149,7 @@ tests:
     - aeson
     - aeson-pretty
     - bytestring
+    - cardano-base
     - cardano-crypto-class
     - cardano-data
     - cardano-ledger-allegra
@@ -164,6 +165,7 @@ tests:
     - cardano-ledger-dijkstra:testlib
     - cardano-ledger-mary
     - cardano-ledger-shelley
+    - cardano-protocol
     - cardano-slotting
     - containers
     - directory

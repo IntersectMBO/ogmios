@@ -27,6 +27,7 @@ module Ogmios.Data.Json
     , encodeSubmitTransactionError
     , encodeTip
     , encodeTx
+    , encodeLocalTxMonitorTx
     , encodeGenTxId
     , Shelley.encodeTxId
     , Shelley.encodeTxIn
@@ -71,11 +72,11 @@ import Cardano.Ledger.Conway.Tx
 import Cardano.Ledger.Dijkstra
     ( ApplyTxError (DijkstraApplyTxError)
     )
-import Cardano.Ledger.Dijkstra.Tx
-    ( unDijkstraTx
-    )
 import Cardano.Ledger.Mary
     ( ApplyTxError (MaryApplyTxError)
+    )
+import Cardano.Ledger.MempoolTx
+    ( unwrapMempoolTx
     )
 import Cardano.Ledger.Shelley.API
     ( ApplyTxError (ShelleyApplyTxError)
@@ -85,6 +86,9 @@ import Cardano.Network.Protocol.NodeToClient
     , GenTxId
     , SerializedTransaction
     , SubmitTransactionError
+    )
+import Data.SOP.Strict
+    ( NS (..)
     )
 import Ogmios.Data.Json.Ledger.PredicateFailure
     ( encodePredicateFailure
@@ -112,7 +116,8 @@ import Ouroboros.Consensus.Byron.Ledger.Block
     ( ByronBlock (..)
     )
 import Ouroboros.Consensus.Byron.Ledger.Mempool
-    ( encodeByronGenTx
+    ( LocalTxMonitorTx (ByronLocalTxMonitorTx)
+    , encodeByronGenTx
     )
 import Ouroboros.Consensus.Cardano.Block
     ( GenTx (..)
@@ -120,11 +125,19 @@ import Ouroboros.Consensus.Cardano.Block
     , HardForkBlock (..)
     , TxId (..)
     )
+import Ouroboros.Consensus.HardFork.Combinator
+    ( LocalTxMonitorTx (HardForkLocalTxMonitorTx)
+    , OneEraLocalTxMonitorTx (..)
+    )
 import Ouroboros.Consensus.Protocol.Praos
     ( PraosCrypto
     )
+import Ouroboros.Consensus.Protocol.Praos2
+    ( LeiosCrypto
+    )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
     ( GenTx (..)
+    , LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
     , TxId (..)
     )
 import Ouroboros.Network.Block
@@ -241,7 +254,7 @@ encodeSubmitTransactionError reject = \case
             (Dijkstra.encodeMempoolFailure <$> xs)
 
 encodeSerializedTransaction
-    :: (PraosCrypto crypto, TPraos.PraosCrypto crypto)
+    :: (PraosCrypto crypto, LeiosCrypto crypto, TPraos.PraosCrypto crypto)
     => SerializedTransaction (CardanoBlock crypto)
     -> Json
 encodeSerializedTransaction =
@@ -284,20 +297,42 @@ encodeTx
     -> Json
 encodeTx opts = \case
     GenTxConway (ShelleyTx _ x) ->
-        Conway.encodeTx opts (unConwayTx x)
+        Conway.encodeTx opts . unConwayTx . unwrapMempoolTx $ x
     GenTxDijkstra (ShelleyTx _ x) ->
-        Dijkstra.encodeTx opts (unDijkstraTx x)
+        Dijkstra.encodeTx opts . unwrapMempoolTx $ x
     GenTxBabbage (ShelleyTx _ x) ->
-        Babbage.encodeTx opts (unBabbageTx x)
+        Babbage.encodeTx opts . unBabbageTx . unwrapMempoolTx $ x
     GenTxAlonzo (ShelleyTx _ x) ->
-        Alonzo.encodeTx opts (unAlonzoTx x)
+        Alonzo.encodeTx opts . unAlonzoTx . unwrapMempoolTx $ x
     GenTxMary (ShelleyTx _ x) ->
-        Mary.encodeTx opts x
+        Mary.encodeTx opts . unwrapMempoolTx $ x
     GenTxAllegra (ShelleyTx _ x) ->
-        Allegra.encodeTx opts x
+        Allegra.encodeTx opts . unwrapMempoolTx $ x
     GenTxShelley (ShelleyTx _ x) ->
-        Shelley.encodeTx opts x
+        Shelley.encodeTx opts . unwrapMempoolTx $ x
     GenTxByron _ ->
+        error "encodeTx: unsupported Byron transaction."
+
+encodeLocalTxMonitorTx
+    :: (MetadataFormat, IncludeCbor)
+    -> LocalTxMonitorTx (CardanoBlock crypto)
+    -> Json
+encodeLocalTxMonitorTx opts (HardForkLocalTxMonitorTx (OneEraLocalTxMonitorTx tx)) = case tx of
+    S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x))))))) ->
+        Conway.encodeTx opts . unConwayTx . unwrapMempoolTx $ x
+    S (S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))))) ->
+        Dijkstra.encodeTx opts x
+    S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))) ->
+        Babbage.encodeTx opts . unBabbageTx . unwrapMempoolTx $ x
+    S (S (S (S (Z (ShelleyLocalTxMonitorTx x))))) ->
+        Alonzo.encodeTx opts . unAlonzoTx . unwrapMempoolTx $ x
+    S (S (S (Z (ShelleyLocalTxMonitorTx x)))) ->
+        Mary.encodeTx opts . unwrapMempoolTx $ x
+    S (S (Z (ShelleyLocalTxMonitorTx x))) ->
+        Allegra.encodeTx opts . unwrapMempoolTx $ x
+    S (Z (ShelleyLocalTxMonitorTx x)) ->
+        Shelley.encodeTx opts . unwrapMempoolTx $ x
+    Z ByronLocalTxMonitorTx{} ->
         error "encodeTx: unsupported Byron transaction."
 
 encodeGenTxId

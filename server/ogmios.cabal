@@ -353,6 +353,7 @@ test-suite unit
     , aeson-pretty
     , base >=4.7 && <5
     , bytestring
+    , cardano-base
     , cardano-crypto-class
     , cardano-data
     , cardano-ledger-allegra
@@ -368,6 +369,7 @@ test-suite unit
     , cardano-ledger-dijkstra:testlib
     , cardano-ledger-mary
     , cardano-ledger-shelley
+    , cardano-protocol
     , cardano-slotting
     , containers
     , directory
