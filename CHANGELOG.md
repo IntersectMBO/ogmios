@@ -19,6 +19,8 @@ math: true
 
 - Ogmios now works with cardano-node 11.3, built against ouroboros-consensus 6.0, ouroboros-network 3.0, cardano-ledger (core 1.24, conway 1.25, dijkstra 0.6) and Plutus 1.73. Against cardano-node 11.3, previous versions of Ogmios crash on Dijkstra blocks and fail the `queryLedgerState/nonces`, `queryLedgerState/operationalCertificates` and `queryLedgerState/rewardsProvenance` queries; this release fixes that. This release needs cardano-node 11.3: with cardano-node 11.2.x, the `queryLedgerState/nonces` and `queryLedgerState/operationalCertificates` queries fail to decode in every era.
 
+- The dual container image (`cardano-node-ogmios`) and `docker-compose.yml` now ship with `cardano-node==11.3.0`.
+
 - **⚠️ BREAKING-CHANGE ⚠️**: In the Dijkstra protocol parameters (query results, genesis configuration and protocol-parameter updates), `referenceInputsCostPerMultiAssetPolicy` (an ada value) is replaced by `referenceInputsCostPerMultiAssetByte`, an integer number of lovelace per byte.
 
 - **⚠️ BREAKING-CHANGE ⚠️**: Dijkstra blocks have a different `protocol` and a new `leios` object. Blocks from earlier eras are unchanged.
