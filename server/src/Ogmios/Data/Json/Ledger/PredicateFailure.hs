@@ -1114,6 +1114,19 @@ encodePredicateFailure reject = \case
                 )
             )
 
+    BlsKeyAlreadyRegistered { poolId, blsKey } ->
+        reject (predicateFailureCode 77)
+            "A stake pool registration carries a BLS key that another stake pool already uses. \
+            \Each stake pool needs its own BLS key. The field 'data.stakePool.id' indicates the \
+            \stake pool, and 'data.blsKey' contains the key and proof found in the certificate."
+            (pure $ encodeObject
+                ( "stakePool" .=
+                    encodeSingleton "id" (Shelley.encodePoolId poolId)
+               <> "blsKey" .=
+                    Shelley.encodeBlsKey blsKey
+                )
+            )
+
     -- NOTE: This should match the encoding also used for 'EvaluateTransactionResponse' in
     -- Data.Protocol.TxSubmission; hence the code.
     UnableToCreateScriptContext { translationError } ->

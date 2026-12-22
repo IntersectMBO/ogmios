@@ -140,10 +140,10 @@ spec = parallel $ do
             systemStart   params `shouldBe` mkSystemStart 1654041600
             slotsPerEpoch params `shouldBe` EpochSlots 21600
 
-        specify "cardano-testnet 11.2.0 (settings in sections)" $ do
+        specify "cardano-testnet 11.5.0 (settings in sections)" $ do
             params <- parseNetworkParameters sectionedConfigFile
             networkMagic  params `shouldBe` NetworkMagic 42
-            systemStart   params `shouldBe` mkSystemStart 1795464068
+            systemStart   params `shouldBe` mkSystemStart 1797850743
             slotsPerEpoch params `shouldBe` EpochSlots 50
 
     context "lookupNodeConfig" $ do
@@ -199,7 +199,7 @@ spec = parallel $ do
 
     context "genesis configurations" $ do
         forM_ [ ("mainnet (flat settings)", getConfigFile "mainnet")
-              , ("cardano-testnet 11.2.0 (settings in sections)", sectionedConfigFile)
+              , ("cardano-testnet 11.5.0 (settings in sections)", sectionedConfigFile)
               ] $ \(name, configFile) -> specify name $ do
             void $ readByronGenesis configFile
             void $ readShelleyGenesis configFile
@@ -210,7 +210,7 @@ spec = parallel $ do
             readDijkstraGenesis (getConfigFile "mainnet")
                 >>= (`shouldBe` Left "Missing 'DijkstraGenesisFile' from node's configuration.")
 
-        specify "Dijkstra (cardano-testnet 11.2.0)" $ do
+        specify "Dijkstra (cardano-testnet 11.5.0)" $ do
             genesis <- readDijkstraGenesis sectionedConfigFile >>= either (fail . toString) pure
             let parameters = inefficientEncodingToValue (Dijkstra.encodeGenesis genesis) ^? key "updatableParameters"
             file <- Json.eitherDecodeFileStrict @Json.Object sectionedDijkstraGenesisFile >>= either fail pure
@@ -220,7 +220,7 @@ spec = parallel $ do
                 (name, asNumbers <$> (parameters >>= fromOgmios))
                     `shouldBe` (name, asNumbers <$> KeyMap.lookup name file)
 
-        specify "Alonzo, PlutusV1 cost model written as a list (cardano-testnet 11.2.0)" $ do
+        specify "Alonzo, PlutusV1 cost model written as a list (cardano-testnet 11.5.0)" $ do
             genesis <- readAlonzoGenesis sectionedConfigFile
             file <- Json.eitherDecodeFileStrict @Json.Value sectionedAlonzoGenesisFile >>= either fail pure
             let written = file ^? key "costModels" . key "PlutusV1" . _JSON' :: Maybe [Int64]
@@ -460,7 +460,7 @@ fromOgmiosDijkstraGenesis =
     , ("perasTargetCommitteeSize", (^? key "perasTargetCommitteeSize"))
     , ("perasBootstrapRound", (^? key "perasBootstrapRound"))
     , ("perasQuorumThresholdSafetyMargin", (^? key "perasQuorumThresholdSafetyMargin"))
-    , ("refInputsCostPerMultiAssetPolicy", (^? key "referenceInputsCostPerMultiAssetPolicy" . key "ada" . key "lovelace"))
+    , ("refInputsCostPerMultiAssetByte", (^? key "referenceInputsCostPerMultiAssetByte"))
     , ("refInputsCostPerDatumByte", (^? key "referenceInputsCostPerDatumByte"))
     ]
 
@@ -482,15 +482,15 @@ asNumbers = \case
 
 sectionedConfigFile :: FilePath
 sectionedConfigFile =
-    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/configuration.yaml"
+    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.5.0/configuration.yaml"
 
 sectionedDijkstraGenesisFile :: FilePath
 sectionedDijkstraGenesisFile =
-    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/dijkstra-genesis.json"
+    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.5.0/dijkstra-genesis.json"
 
 sectionedAlonzoGenesisFile :: FilePath
 sectionedAlonzoGenesisFile =
-    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.2.0/alonzo-genesis.json"
+    $(getProjectRoot) <> "/test/node-config/cardano-testnet-11.5.0/alonzo-genesis.json"
 
 mainnetAlonzoGenesisFile :: FilePath
 mainnetAlonzoGenesisFile =

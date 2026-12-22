@@ -21,6 +21,8 @@ module Ogmios.Data.EraTranslation
       -- * Translations
     , Upgrade (..)
     , upgradeGenTx
+    , upgradeTxToConway
+    , upgradeTxToDijkstra
     ) where
 
 import Ogmios.Prelude
@@ -37,12 +39,29 @@ import Cardano.Ledger.Api.Era
 import Cardano.Ledger.Api.Tx.Body
     ( upgradeTxBody
     )
+import Cardano.Ledger.Binary
+    ( Annotator
+    , DecCBOR
+    , ToCBOR
+    )
 import Cardano.Ledger.Core
     ( PreviousEra
     , TopTx
     , Tx
-    , translateEraThroughCBOR
+    , TxAuxData
+    , TxBody
+    , TxWits
+    , auxDataTxL
+    , binaryUpgradeTxAuxData
+    , binaryUpgradeTxBody
+    , binaryUpgradeTxWits
+    , bodyTxL
+    , mkBasicTx
     , upgradeTxOut
+    , witsTxL
+    )
+import Cardano.Ledger.MempoolTx
+    ( binaryUpgradeMempoolTx
     )
 import Cardano.Ledger.Shelley.UTxO
     ( UTxO (..)
@@ -108,15 +127,38 @@ instance Upgrade UTxO DijkstraEra where
 -- Tx
 ----------
 
-instance Upgrade (Tx TopTx) ConwayEra where
-    type Upgraded (Tx TopTx) = Tx TopTx
-    upgrade tx = force $ unsafeFromRight $
-        left show $ runExcept $ translateEraThroughCBOR "Tx" tx
+-- | Upgrade a transaction through the binary form of its components, which
+-- keeps the bytes that signatures and hashes depend on.
+upgradeTxToConway
+    :: Tx TopTx BabbageEra
+    -> Either Text (Tx TopTx ConwayEra)
+upgradeTxToConway = upgradeTopTx
 
-instance Upgrade (Tx TopTx) DijkstraEra where
-    type Upgraded (Tx TopTx) = Tx TopTx
-    upgrade tx = force $ unsafeFromRight $
-        left show $ runExcept $ translateEraThroughCBOR "Tx" tx
+upgradeTxToDijkstra
+    :: Tx TopTx ConwayEra
+    -> Either Text (Tx TopTx DijkstraEra)
+upgradeTxToDijkstra tx = do
+    when (tx ^. Alonzo.isPhase2ValidTxL == Alonzo.Phase2Invalid) $
+        Left "transactions flagged as phase-2 invalid cannot be upgraded to Dijkstra."
+    upgradeTopTx tx
+
+upgradeTopTx
+    :: forall era.
+        ( Alonzo.AlonzoEraTx era
+        , Alonzo.AlonzoEraTx (PreviousEra era)
+        , ToCBOR (TxBody TopTx (PreviousEra era))
+        , DecCBOR (Annotator (TxBody TopTx era))
+        )
+    => Tx TopTx (PreviousEra era)
+    -> Either Text (Tx TopTx era)
+upgradeTopTx tx = left show $ runExcept $ do
+    body <- binaryUpgradeTxBody @era $ tx ^. bodyTxL
+    wits <- binaryUpgradeTxWits @era $ tx ^. witsTxL
+    aux <- traverse (binaryUpgradeTxAuxData @era) $ tx ^. auxDataTxL
+    pure $ mkBasicTx body
+        & witsTxL .~ wits
+        & auxDataTxL .~ aux
+        & Alonzo.isPhase2ValidTxL .~ (tx ^. Alonzo.isPhase2ValidTxL)
 
 ----------
 -- GenTx
@@ -135,18 +177,15 @@ upgradeGenTx = \case
     GenTxMary _ ->
         Left "cannot upgrade from Mary transaction: too old, use a more recent transaction builder."
     GenTxAlonzo (ShelleyTx hash txAlonzo) -> do
-        txBabbage <- left show $ runExcept $ translateEraThroughCBOR @BabbageEra "AlonzoTx" txAlonzo
+        txBabbage <- left show $ runExcept $ binaryUpgradeMempoolTx @BabbageEra txAlonzo
         upgradeGenTx $ GenTxBabbage $ ShelleyTx hash txBabbage
     GenTxBabbage (ShelleyTx hash txBabbage) -> do
-        txConway <- left show $ runExcept $ translateEraThroughCBOR @ConwayEra "BabbageTx" txBabbage
+        txConway <- left show $ runExcept $ binaryUpgradeMempoolTx @ConwayEra txBabbage
         pure $ GenTxConway $ ShelleyTx hash txConway
     latest@(GenTxConway _)->
         Right latest
     latest@(GenTxDijkstra _)->
         Right latest
-
-unsafeFromRight :: (HasCallStack) => Either Text a -> a
-unsafeFromRight = either error id
 
 -- Era-specific GADTs
 

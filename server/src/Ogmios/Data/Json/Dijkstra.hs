@@ -73,6 +73,7 @@ import qualified Cardano.Ledger.Api as Ledger
 import qualified Cardano.Ledger.Babbage.Core as Ba
 import qualified Cardano.Ledger.Babbage.TxBody as Ba
 import qualified Cardano.Ledger.Babbage.TxInfo as Ba
+import qualified Cardano.Ledger.Binary as Binary
 import qualified Cardano.Ledger.Block as Ledger
 import qualified Cardano.Ledger.Conway.Governance as Cn
 import qualified Cardano.Ledger.Conway.TxInfo as Cn
@@ -92,9 +93,9 @@ import qualified Cardano.Ledger.Shelley.API as Sh
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
+import qualified Cardano.Protocol.Leios.BlockHeader as Leios
 import qualified Ogmios.Data.Json.Allegra as Allegra
 import qualified Ogmios.Data.Json.Alonzo as Alonzo
-import qualified Ogmios.Data.Json.Babbage as Babbage
 import qualified Ogmios.Data.Json.Conway as Conway
 import qualified Ogmios.Data.Json.Mary as Mary
 import qualified Ogmios.Data.Json.Shelley as Shelley
@@ -105,7 +106,7 @@ import Ouroboros.Consensus.Shelley.Ledger.Block (
 
 encodeBlock ::
     (MetadataFormat, IncludeCbor) ->
-    ShelleyBlock (Praos StandardCrypto) DijkstraEra ->
+    ShelleyBlock (Praos2 StandardCrypto) DijkstraEra ->
     Json
 encodeBlock opts (ShelleyBlock (Ledger.Block blkHeader txs) headerHash) =
     encodeObject
@@ -115,33 +116,93 @@ encodeBlock opts (ShelleyBlock (Ledger.Block blkHeader txs) headerHash) =
             .= encodeText "dijkstra"
             <> "id"
             .= Shelley.encodeShelleyHash headerHash
-            <> Babbage.encodeHeader blkHeader
+            <> encodeHeader blkHeader
             <> "transactions"
-            .= encodeFoldable (encodeTx opts . Di.unDijkstraTx) (txs ^. Ledger.txSeqBlockBodyL)
+            .= encodeFoldable (encodeTx opts) (txs ^. Ledger.txSeqBlockBodyL)
+        )
+
+encodeHeader ::
+    Leios.Header StandardCrypto ->
+    Series
+encodeHeader (Leios.Header hBody _hSig) =
+    "size" .=
+        encodeSingleton "bytes" (encodeWord32 (Leios.hbBodySize hBody)) <>
+    "height" .=
+        encodeBlockNo (Leios.hbBlockNo hBody) <>
+    "slot" .=
+        encodeSlotNo (Leios.hbSlotNo hBody) <>
+    "ancestor" .=
+        Shelley.encodePrevHash (Leios.hbPrev hBody) <>
+    "issuer" .= encodeObject
+        ( "verificationKey" .=
+            Shelley.encodeVKey (Leios.hbVk hBody) <>
+          "vrfVerificationKey" .=
+            Shelley.encodeVerKeyVRF (Leios.hbVrfVk hBody) <>
+          "operationalCertificate" .=
+            Shelley.encodeOCert (Leios.hbOCert hBody) <>
+          "leaderValue" .=
+            Shelley.encodeCertifiedVRF (Leios.hbVrfRes hBody)
+        ) <>
+    "protocol" .= encodeObject
+        ( "version" .=
+            encodeSingleton "major" (encodeWord32 (Ledger.bhviHighestSupportedMajorVersion versionInfo)) <>
+          "softwareTag" .=
+            encodeWord32 (Ledger.bhviSelfReportedSoftwareTag versionInfo)
+        ) <>
+    "leios" .= encodeObject
+        ( "blockBodyContainsLeiosCert" .=
+            encodeBool (Leios.hbBlockBodyContainsLeiosCert hBody) <>
+          "ebReferencesAnnouncement" .=?
+            OmitWhenNothing encodeEbReferencesAnnouncement (Leios.hbEbReferencesAnnouncement hBody)
+        )
+  where
+    versionInfo = Leios.hbVersionInfo hBody
+
+encodeEbReferencesAnnouncement ::
+    Ledger.EbReferencesAnnouncement ->
+    Json
+encodeEbReferencesAnnouncement x =
+    encodeObject
+        ( "hash" .=
+            Shelley.encodeHash (Ledger.extractHash (Ledger.ebReferencesAnnouncementHash x)) <>
+          "size" .=
+            encodeSingleton "bytes" (encodeWord32 (Ledger.ebReferencesAnnouncementSize x))
         )
 
 encodeTx ::
     (MetadataFormat, IncludeCbor) ->
-    Di.DijkstraTx Ledger.TopTx DijkstraEra ->
+    Ledger.Tx Ledger.TopTx DijkstraEra ->
     Json
-encodeTx (fmt, opts) tx@Di.DijkstraTx{Di.dtBody, Di.dtWits, Di.dtIsPhase2Valid, Di.dtAuxData} =
+encodeTx (fmt, opts) tx =
     encodeObject
         ( Shelley.encodeTxId (Ledger.txIdTxBody @DijkstraEra dtBody)
             <> "spends"
-            .= Alonzo.encodeIsValid dtIsPhase2Valid
+            .= Alonzo.encodeIsValid (tx ^. Ledger.isPhase2ValidTxL)
             <> encodeTxBody (fmt, opts) dtBody (strictMaybe mempty (Map.keys . snd) auxiliary)
             <> "metadata"
             .=? OmitWhenNothing fst auxiliary
-            <> Alonzo.encodeWitnessSet (encodeScript opts) (snd <$> auxiliary) encodeScriptPurposeIndex dtWits
+            <> Alonzo.encodeWitnessSet (encodeScript opts) (snd <$> auxiliary) encodeScriptPurposeIndex (tx ^. Ledger.witsTxL)
             <> if includeTransactionCbor opts
                 then
-                    "cbor" .= encodeByteStringBase16 (encodeCbor @DijkstraEra tx)
+                    "cbor" .= encodeByteStringBase16 (encodeSubmissionCbor tx)
                 else
                     mempty
         )
   where
+    dtBody = tx ^. Ledger.bodyTxL
     auxiliary =
-        encodeAuxiliaryData (fmt, opts) (dtBody ^. Ledger.auxDataHashTxBodyL) dtAuxData
+        encodeAuxiliaryData (fmt, opts) (dtBody ^. Ledger.auxDataHashTxBodyL) (tx ^. Ledger.auxDataTxL)
+
+-- | The transaction as submitted: the ledger's block format appends @is_valid@.
+encodeSubmissionCbor ::
+    Ledger.Tx Ledger.TopTx DijkstraEra ->
+    ByteString
+encodeSubmissionCbor tx =
+    encodeCbor @DijkstraEra $
+        Binary.encodeListLen 3
+            <> Binary.encCBOR (tx ^. Ledger.bodyTxL)
+            <> Binary.encCBOR (tx ^. Ledger.witsTxL)
+            <> Binary.encodeNullStrictMaybe Binary.encCBOR (tx ^. Ledger.auxDataTxL)
 
 encodeSubTx ::
     (MetadataFormat, IncludeCbor) ->
@@ -270,7 +331,7 @@ encodeSharedTxBody opts x scripts =
         .=? OmitWhen
             null
             (encodeMapAsList encodeTopLevelGuard)
-            (x ^. Di.requiredTopLevelGuardsL)
+            (x ^. Di.requiredTopLevelGuardsTxBodyL)
         <> "network"
         .=? OmitWhenNothing
             Shelley.encodeNetwork
@@ -894,9 +955,9 @@ encodePParamsHKD encode pure_ x =
             encodeUnitInterval
             (unTHKD (Di.dppPerasQuorumThresholdSafetyMargin x))
         <> encode
-            "referenceInputsCostPerMultiAssetPolicy"
-            encodeCoin
-            (unTHKD (Di.dppRefInputsCostPerMultiAssetPolicy x))
+            "referenceInputsCostPerMultiAssetByte"
+            (encodeInteger . unCoin . fromCompact . Ba.unCoinPerByte)
+            (unTHKD (Di.dppRefInputsCostPerMultiAssetByte x))
         <> encode
             "referenceInputsCostPerDatumByte"
             (encodeInteger . unCoin . fromCompact . Ba.unCoinPerByte)
@@ -959,8 +1020,8 @@ encodeGenesis genesis =
                     .= encodeStrictMaybe encodeWord32 (Di.udppPerasBootstrapRound x)
                     <> "perasQuorumThresholdSafetyMargin"
                     .= encodeUnitInterval (Di.udppPerasQuorumThresholdSafetyMargin x)
-                    <> "referenceInputsCostPerMultiAssetPolicy"
-                    .= encodeCoin (Di.udppRefInputsCostPerMultiAssetPolicy x)
+                    <> "referenceInputsCostPerMultiAssetByte"
+                    .= (encodeInteger . unCoin . fromCompact . Ba.unCoinPerByte) (Di.udppRefInputsCostPerMultiAssetByte x)
                     <> "referenceInputsCostPerDatumByte"
                     .= (encodeInteger . unCoin . fromCompact . Ba.unCoinPerByte) (Di.udppRefInputsCostPerDatumByte x)
                 )
@@ -1128,6 +1189,8 @@ stringifyContextError err = case err of
         "Direct deposits aren't supported in plutus:v1, plutus:v2 nor plutus:v3. Use plutus:v4 or higher, or remove them."
     Di.AccountBalanceIntervalsNotSupported{} ->
         "Account balance intervals aren't supported in plutus:v1, plutus:v2 nor plutus:v3. Use plutus:v4 or higher, or remove them."
+    Di.StartingAccountBalanceIntervalsNotSupported{} ->
+        "Starting account balance intervals aren't supported in plutus:v1, plutus:v2 nor plutus:v3. Use plutus:v4 or higher, or remove them."
     Di.GuardScriptHashesNotSupported{} ->
         "Script hashes in guards aren't supported in plutus:v1, plutus:v2 nor plutus:v3. Use plutus:v4 or higher."
     Di.RequiredTopLevelGuardsNotSupported{} ->

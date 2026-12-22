@@ -26,6 +26,7 @@ data EvaluateTransactionError
     | OverlappingAdditionalUtxo (Set TxIn)
     | NodeTipTooOldErr NodeTipTooOldError
     | CannotCreateEvaluationContext ContextErrorInAnyEra
+    | CannotUpgradeTransaction Text
 
 data NodeTipTooOldError = NodeTipTooOld
     { currentNodeEra :: Text

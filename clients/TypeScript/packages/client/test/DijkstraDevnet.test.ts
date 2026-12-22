@@ -105,7 +105,7 @@ const fromOgmios: { [cliName: string]: (p: ProtocolParameters) => unknown } = {
   perasTargetCommitteeSize: p => p.perasTargetCommitteeSize,
   perasBootstrapRound: p => p.perasBootstrapRound,
   perasQuorumThresholdSafetyMargin: p => p.perasQuorumThresholdSafetyMargin,
-  refInputsCostPerMultiAssetPolicy: p => p.referenceInputsCostPerMultiAssetPolicy.ada.lovelace,
+  refInputsCostPerMultiAssetByte: p => p.referenceInputsCostPerMultiAssetByte,
   refInputsCostPerDatumByte: p => p.referenceInputsCostPerDatumByte
 }
 

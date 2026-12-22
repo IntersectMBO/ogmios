@@ -32,7 +32,7 @@ import qualified Cardano.Ledger.Shelley.UTxO as Sh
 import qualified Cardano.Ledger.Allegra.Scripts as Al
 import qualified Cardano.Ledger.Allegra.TxAuxData as Al
 
-import qualified Cardano.Ledger.Mary.TxBody as Ma
+import qualified Cardano.Ledger.Mary as Ma
 import qualified Cardano.Ledger.Mary.Value as Ma
 
 type AuxiliaryScripts =
@@ -107,7 +107,7 @@ encodeTx (fmt, opts) x =
         encodeWitnessSet opts (snd <$> auxiliary) ((x ^. Ledger.witsTxL))
        <>
         if includeTransactionCbor opts then
-           "cbor" .= encodeByteStringBase16 (encodeCbor @MaryEra x)
+           "cbor" .= encodeByteStringBase16 (encodeCbor @MaryEra (Ma.unMaryTx x))
         else
            mempty
        )
@@ -203,5 +203,5 @@ stringifyPolicyId (Ma.PolicyID pid) =
     Shelley.stringifyScriptHash pid
 
 stringifyAssetName :: Ma.AssetName -> Text
-stringifyAssetName (Ma.AssetName bytes) =
-    encodeBase16 (fromShort bytes)
+stringifyAssetName =
+    encodeBase16 . Ma.assetNameToByteString

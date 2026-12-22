@@ -31,6 +31,9 @@ import Cardano.Ledger.Core
 import Cardano.Ledger.Keys
     ( KeyRole (..)
     )
+import Cardano.Ledger.MempoolTx
+    ( unwrapMempoolTx
+    )
 import Cardano.Ledger.Plutus.Data
     ( Data
     )
@@ -122,6 +125,10 @@ import Ouroboros.Consensus.HardFork.Combinator
     , MismatchEraInfo (..)
     , singleEraInfo
     )
+import Ouroboros.Consensus.HardFork.Combinator
+    ( LocalTxMonitorTx (HardForkLocalTxMonitorTx)
+    , OneEraLocalTxMonitorTx (..)
+    )
 import Ouroboros.Consensus.HardFork.Combinator.Mempool
     ( HardForkApplyTxErr (..)
     )
@@ -133,10 +140,11 @@ import Ouroboros.Consensus.Shelley.Ledger.Block
     )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
     ( GenTx (..)
+    , LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
     , TxId (..)
     )
-import Ouroboros.Consensus.Shelley.Ledger.Query
-    ( NonMyopicMemberRewards (..)
+import Ouroboros.Consensus.Shelley.Protocol.Abstract
+    ( ShelleyProtocolHeader
     )
 import Ouroboros.Network.Block
     ( BlockNo (..)
@@ -248,11 +256,12 @@ genBlock = oneof
             ]
 
     genPraosBlockFrom
-        :: forall era.
+        :: forall era proto.
             ( Arbitrary (Ledger.Tx Ledger.TopTx era)
+            , Arbitrary (ShelleyProtocolHeader proto)
             , EraBlockBody era
             )
-        => Gen (ShelleyBlock (Praos StandardCrypto) era)
+        => Gen (ShelleyBlock proto era)
     genPraosBlockFrom =
         frequency
             [ (50
@@ -289,6 +298,18 @@ genGenTxId = oneof
     , GenTxIdBabbage . ShelleyTxId <$> genTxId
     , GenTxIdAlonzo . ShelleyTxId <$> genTxId
     ]
+
+genLocalTxMonitorTx :: Gen (LocalTxMonitorTx Block)
+genLocalTxMonitorTx = toLocalTxMonitorTx <$> genTx
+
+-- | The transaction as the node serves it from its mempool, for the eras 'genTx' produces.
+toLocalTxMonitorTx :: GenTx Block -> LocalTxMonitorTx Block
+toLocalTxMonitorTx = HardForkLocalTxMonitorTx . OneEraLocalTxMonitorTx . \case
+    GenTxAlonzo (ShelleyTx _ x) -> S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))
+    GenTxBabbage (ShelleyTx _ x) -> S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x))))))
+    GenTxConway (ShelleyTx _ x) -> S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))))
+    GenTxDijkstra (ShelleyTx _ x) -> S (S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx (unwrapMempoolTx x)))))))))
+    _ -> error "toLocalTxMonitorTx: unsupported era."
 
 genTx :: Gen (GenTx Block)
 genTx = oneof
@@ -340,7 +361,7 @@ genTxForCodec =
         GenTxBabbage{} -> False
         GenTxConway{} -> False
         GenTxDijkstra (ShelleyTx _ tx) ->
-            txHasGuardDatums tx
+            txHasGuardDatums (unwrapMempoolTx tx)
 
 txHasGuardDatums :: Ledger.Tx Ledger.TopTx DijkstraEra -> Bool
 txHasGuardDatums tx =
@@ -350,7 +371,7 @@ txHasGuardDatums tx =
     body = tx ^. Ledger.bodyTxL
 
     bodyHasGuardDatums :: Ledger.TxBody l DijkstraEra -> Bool
-    bodyHasGuardDatums = any isSJust . (^. Di.requiredTopLevelGuardsL)
+    bodyHasGuardDatums = any isSJust . (^. Di.requiredTopLevelGuardsTxBodyL)
 
 genMempoolSizeAndCapacity :: Gen MempoolSizeAndCapacity
 genMempoolSizeAndCapacity = MempoolSizeAndCapacity
@@ -415,6 +436,7 @@ genDijkstraMempoolFailure = frequency
     , (3, inLedger . Di.DijkstraUtxowFailure . Di.UtxoFailure . Di.PtrPresentInCollateralReturn <$> arbitrary)
     , (3, inLedger . Ledger.injectFailure @"LEDGER" <$> (Di.BlsKeyInvalidProofOfPossession <$> arbitrary <*> arbitrary))
     , (3, inLedger . Ledger.injectFailure @"LEDGER" <$> (Di.VRFKeyHashAlreadyRegistered <$> arbitrary <*> arbitrary))
+    , (3, inLedger . Ledger.injectFailure @"LEDGER" <$> (Di.BlsKeyAlreadyRegistered <$> arbitrary <*> arbitrary))
     , (3, pure Di.AllInputsAreSpent)
     , (3, inLedger . Di.DijkstraEntitiesFailure . Di.WithdrawalAmountsExceedingOriginalBalance
         <$> genNonEmptyMapWith (Mismatch <$> arbitrary <*> arbitrary))
@@ -458,6 +480,7 @@ genEvaluateTransactionError = frequency
         pure (NodeTipTooOldErr notEnoughSynced)
       )
     , (10, CannotCreateEvaluationContext <$> genContextError)
+    , (1, pure $ CannotUpgradeTransaction "transactions flagged as phase-2 invalid cannot be upgraded to Dijkstra.")
     ]
 
 genContextError :: Gen ContextErrorInAnyEra
@@ -701,6 +724,24 @@ genPointResultPraos _era _result =
             Nothing ->
                 Nothing
 
+genPointResultPraos2
+    :: forall crypto era.
+        ( crypto ~ StandardCrypto
+        , Typeable era
+        )
+    => Proxy era
+    -> Proxy (QueryResult crypto (Point (ShelleyBlock (Praos2 crypto) era)))
+    -> Gen (QueryResult crypto (Point (ShelleyBlock (Praos2 crypto) era)))
+genPointResultPraos2 _era _result =
+    case testEquality (typeRep @era) (typeRep @DijkstraEra) of
+        Just Refl{} ->
+            frequency
+                [ (1, Left <$> genMismatchEraInfo)
+                , (10, Right <$> arbitrary)
+                ]
+        Nothing ->
+            error "genPointResultPraos2: unsupported era"
+
 genEpochResult
     :: forall crypto. (crypto ~ StandardCrypto)
     => Proxy (QueryResult crypto EpochNo)
@@ -712,8 +753,8 @@ genEpochResult _ = frequency
 
 genNonMyopicMemberRewardsResult
     :: forall crypto. (crypto ~ StandardCrypto)
-    => Proxy (QueryResult crypto NonMyopicMemberRewards)
-    -> Gen (QueryResult crypto NonMyopicMemberRewards)
+    => Proxy (QueryResult crypto Ledger.QueryResultNonMyopicMemberRewards)
+    -> Gen (QueryResult crypto Ledger.QueryResultNonMyopicMemberRewards)
 genNonMyopicMemberRewardsResult _ = frequency
     [ (1, Left <$> genMismatchEraInfo)
     , (10, Right <$> arbitrary)

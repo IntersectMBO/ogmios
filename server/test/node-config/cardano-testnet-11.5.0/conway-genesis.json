@@ -1,27 +1,68 @@
 {
-    "leiosAnnouncementPeriodLength": 1000,
-    "leiosCommitteeSize": 900,
-    "leiosDiffusionPeriodLength": 7000,
-    "leiosQuorumStakeThreshold": 0.75,
-    "leiosVotePeriodLength": 4000,
-    "maxEndorserBlockExecutionUnits": {
-        "memory": 7000000000,
-        "steps": 2000000000000
+    "committee": {
+        "members": {},
+        "threshold": 0
     },
-    "maxEndorserBlockReferencesSize": 524288,
-    "maxEndorserBlockTxsSize": 12582912,
-    "maxPledgeLeverage": null,
-    "maxRefScriptSizePerBlock": 1048576,
-    "maxRefScriptSizePerEndorserBlock": 12582912,
-    "maxRefScriptSizePerTx": 204800,
-    "minPoolMargin": 1.5e-2,
-    "perasBootstrapRound": 0,
-    "perasCertBoost": 15,
-    "perasHealingFactor": 0.5,
-    "perasMinCandidateBlockAge": 90,
-    "perasQuorumThresholdSafetyMargin": 5.0e-2,
-    "perasTargetCommitteeSize": 800,
-    "plutusV4CostModel": [
+    "committeeMaxTermLength": 200,
+    "committeeMinSize": 0,
+    "constitution": {
+        "anchor": {
+            "dataHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "url": ""
+        }
+    },
+    "dRepActivity": 100,
+    "dRepDeposit": 1000000,
+    "dRepVotingThresholds": {
+        "committeeNoConfidence": 0,
+        "committeeNormal": 0.5,
+        "hardForkInitiation": 0.5,
+        "motionNoConfidence": 0,
+        "ppEconomicGroup": 0.5,
+        "ppGovGroup": 0.5,
+        "ppNetworkGroup": 0.5,
+        "ppTechnicalGroup": 0.5,
+        "treasuryWithdrawal": 0.5,
+        "updateToConstitution": 0
+    },
+    "extraConfig": {
+        "delegs": {
+            "data": {
+                "keyHash-1df862404cb54a239cd93c3e5022d6234975797a3692310876bb0b4e": {
+                    "dRep": "drep-keyHash-d07c1736cc179e5bdb5d9d8273cd801055dc9b8de17a813b6a735c37",
+                    "kind": "DelegVote"
+                },
+                "keyHash-47e9c3860b97d5232cea4070773984307993a8b7daae4bd034a52235": {
+                    "dRep": "drep-keyHash-8f006c2516f30f45d2b2e29fc55f8ae23f7b084485808a41ac896e65",
+                    "kind": "DelegVote"
+                },
+                "keyHash-931466319fe53e2cf6f937fe0b8507956bfbaefb3b16d7c324e8ba07": {
+                    "dRep": "drep-keyHash-feefb7676df4c94f1f32180de57861c6d726ac5316c491ce859d206b",
+                    "kind": "DelegVote"
+                }
+            }
+        },
+        "initialDReps": {
+            "data": {
+                "keyHash-8f006c2516f30f45d2b2e29fc55f8ae23f7b084485808a41ac896e65": {
+                    "deposit": 1000000,
+                    "expiry": 1000
+                },
+                "keyHash-d07c1736cc179e5bdb5d9d8273cd801055dc9b8de17a813b6a735c37": {
+                    "deposit": 1000000,
+                    "expiry": 1000
+                },
+                "keyHash-feefb7676df4c94f1f32180de57861c6d726ac5316c491ce859d206b": {
+                    "deposit": 1000000,
+                    "expiry": 1000
+                }
+            }
+        }
+    },
+    "govActionDeposit": 1000000,
+    "govActionLifetime": 1,
+    "minFeeRefScriptCostPerByte": 15,
+    "plutusV3CostModel": [
         100788,
         420,
         1,
@@ -274,8 +315,11 @@
         0,
         1
     ],
-    "refInputsCostPerDatumByte": 0,
-    "refInputsCostPerMultiAssetPolicy": 0,
-    "refScriptCostMultiplier": 1.2,
-    "refScriptCostStride": 25600
+    "poolVotingThresholds": {
+        "committeeNoConfidence": 0.5,
+        "committeeNormal": 0.5,
+        "hardForkInitiation": 0.5,
+        "motionNoConfidence": 0.5,
+        "ppSecurityGroup": 0.5
+    }
 }

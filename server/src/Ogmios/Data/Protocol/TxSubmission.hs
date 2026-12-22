@@ -37,6 +37,7 @@ module Ogmios.Data.Protocol.TxSubmission (
     evaluateExecutionUnits,
     incompatibleEra,
     unsupportedEra,
+    cannotUpgradeTransaction,
     nodeTipTooOld,
     _encodeEvaluateTransactionResponse,
     CanEvaluateScriptsInEra,
@@ -98,6 +99,12 @@ import Cardano.Ledger.Api.Tx.In (
 import Cardano.Ledger.Babbage.TxBody (
     BabbageEraTxBody,
  )
+import Cardano.Ledger.MempoolTx (
+    unwrapMempoolTx,
+ )
+import Cardano.Ledger.Shelley.API (
+    ApplyTx,
+ )
 import Cardano.Ledger.Shelley.UTxO (
     UTxO (..),
  )
@@ -125,6 +132,9 @@ import Control.Arrow (
 import Control.Monad.Trans.Except (
     Except,
  )
+import Data.SOP.Strict (
+    NS (..),
+ )
 import Ogmios.Data.EraTranslation (
     MultiEraUTxO (..),
     upgrade,
@@ -137,8 +147,9 @@ import Ogmios.Data.Ledger.ScriptFailure (
     NodeTipTooOldError (..),
     TransactionScriptFailureInAnyEra (..),
  )
-import Ouroboros.Consensus.Cardano.Block (
-    GenTx (..),
+import Ouroboros.Consensus.HardFork.Combinator (
+    LocalTxMonitorTx (HardForkLocalTxMonitorTx),
+    OneEraLocalTxMonitorTx (..),
  )
 import Ouroboros.Consensus.HardFork.History (
     PastHorizonException,
@@ -361,6 +372,11 @@ unsupportedEra =
     EvaluationFailure . UnsupportedEra
 
 -- | Shorthand constructor for 'EvaluateTransactionResponse'
+cannotUpgradeTransaction :: Text -> EvaluateTransactionResponse block
+cannotUpgradeTransaction =
+    EvaluationFailure . CannotUpgradeTransaction
+
+-- | Shorthand constructor for 'EvaluateTransactionResponse'
 incompatibleEra :: Text -> EvaluateTransactionResponse block
 incompatibleEra =
     EvaluationFailure . IncompatibleEra
@@ -420,6 +436,7 @@ evaluation in any era after Alonzo (incl.).
 -}
 type CanEvaluateScriptsInEra era =
     ( AlonzoEraTx era
+    , ApplyTx era
     , AlonzoEraUTxO era
     , BabbageEraTxBody era
     , EraPlutusContext era
@@ -492,12 +509,12 @@ evaluateExecutionUnits pparams systemStart epochInfo utxo tx =
 utxoFromMempool ::
     forall block crypto.
     (block ~ CardanoBlock crypto) =>
-    [GenTx block] ->
+    [LocalTxMonitorTx block] ->
     MultiEraUTxO block
 utxoFromMempool =
     go $ UTxOInBabbageEra mempty
   where
-    go :: MultiEraUTxO block -> [GenTx block] -> MultiEraUTxO block
+    go :: MultiEraUTxO block -> [LocalTxMonitorTx block] -> MultiEraUTxO block
     go utxo = \case
         [] -> utxo
         tx : txs ->
@@ -521,63 +538,63 @@ utxoFromMempool =
     newUtxoFor h outs =
         Map.fromList [(TxIn h ix, out) | (out, ix) <- zip outs [minBound ..]]
 
-    inputs :: GenTx block -> Set TxIn
-    inputs = \case
-        GenTxDijkstra (Consensus.ShelleyTx _ tx) ->
-            tx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
+    inputs :: LocalTxMonitorTx block -> Set TxIn
+    inputs (HardForkLocalTxMonitorTx (OneEraLocalTxMonitorTx tx)) = case tx of
+        S (S (S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx x)))))))) ->
+            x ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
                 <> foldMap
                     (\subTx -> subTx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL)
-                    (tx ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
-        GenTxConway (Consensus.ShelleyTx _ tx) ->
-            tx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
-        GenTxBabbage (Consensus.ShelleyTx _ tx) ->
-            tx ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
-        GenTxAlonzo{} ->
+                    (x ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
+        S (S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx (unwrapMempoolTx -> x)))))))) ->
+            x ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
+        S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx (unwrapMempoolTx -> x))))))) ->
+            x ^. Ledger.bodyTxL . Ledger.inputsTxBodyL
+        S (S (S (S (Z _)))) ->
             error "inputs: unsupported era."
-        GenTxMary{} ->
+        S (S (S (Z _))) ->
             error "inputs: unsupported era."
-        GenTxAllegra{} ->
+        S (S (Z _)) ->
             error "inputs: unsupported era."
-        GenTxShelley{} ->
+        S (Z _) ->
             error "inputs: unsupported era."
-        GenTxByron{} ->
+        Z _ ->
             error "inputs: unsupported era."
 
-    outputs :: GenTx block -> MultiEraUTxO block
-    outputs = \case
-        GenTxDijkstra (Consensus.ShelleyTx h tx) ->
+    outputs :: LocalTxMonitorTx block -> MultiEraUTxO block
+    outputs (HardForkLocalTxMonitorTx (OneEraLocalTxMonitorTx tx)) = case tx of
+        S (S (S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx x)))))))) ->
             let
-                outs = tx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
+                outs = x ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
                 subTxOutputs subTx =
                     newUtxoFor
                         (Ledger.txIdTx subTx)
                         (toList (subTx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL))
                 utxo =
-                    newUtxoFor h (toList outs)
-                        <> foldMap subTxOutputs (tx ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
+                    newUtxoFor (Ledger.txIdTx x) (toList outs)
+                        <> foldMap subTxOutputs (x ^. Ledger.bodyTxL . Di.subTransactionsTxBodyL)
              in
                 UTxOInDijkstraEra (UTxO utxo)
-        GenTxConway (Consensus.ShelleyTx h tx) ->
+        S (S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx (unwrapMempoolTx -> x)))))))) ->
             let
-                outs = tx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
-                utxo = newUtxoFor h (toList outs)
+                outs = x ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
+                utxo = newUtxoFor (Ledger.txIdTx x) (toList outs)
              in
                 UTxOInConwayEra (UTxO utxo)
-        GenTxBabbage (Consensus.ShelleyTx h tx) ->
+        S (S (S (S (S (Z (Consensus.ShelleyLocalTxMonitorTx (unwrapMempoolTx -> x))))))) ->
             let
-                outs = tx ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
-                utxo = newUtxoFor h (toList outs)
+                outs = x ^. Ledger.bodyTxL . Ledger.outputsTxBodyL
+                utxo = newUtxoFor (Ledger.txIdTx x) (toList outs)
              in
                 UTxOInBabbageEra (UTxO utxo)
-        GenTxAlonzo{} ->
+        S (S (S (S (Z _)))) ->
             error "outputs: unsupported era."
-        GenTxMary{} ->
+        S (S (S (Z _))) ->
             error "outputs: unsupported era."
-        GenTxAllegra{} ->
+        S (S (Z _)) ->
             error "outputs: unsupported era."
-        GenTxShelley{} ->
+        S (Z _) ->
             error "outputs: unsupported era."
-        GenTxByron{} ->
+        Z _ ->
             error "outputs: unsupported era."
 
 mergeUtxo :: MultiEraUTxO block -> MultiEraUTxO block -> MultiEraUTxO block

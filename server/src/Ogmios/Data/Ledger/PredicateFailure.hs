@@ -514,6 +514,12 @@ data MultiEraPredicateFailure
         , vrfKeyHash :: VRFVerKeyHash StakePoolVRF
         }
 
+    -- A stake pool must not use a BLS key that another stake pool uses.
+    | BlsKeyAlreadyRegistered
+        { poolId :: KeyHash StakePool
+        , blsKey :: BlsKey
+        }
+
     ---------------------------------------------------------------------------
     -- Rule → ENTITIES
     ---------------------------------------------------------------------------
@@ -671,6 +677,7 @@ predicateFailurePriority = \case
     StakePoolCostTooLow{} -> 3
     BlsKeyInvalidProofOfPossession{} -> 3
     StakePoolVrfKeyAlreadyRegistered{} -> 3
+    BlsKeyAlreadyRegistered{} -> 3
     ReferenceScriptsTooLarge{} -> 3
     EmptyTreasuryWithdrawal{} -> 3
 

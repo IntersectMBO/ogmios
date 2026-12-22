@@ -954,7 +954,7 @@ encodeTx ::
     (MetadataFormat, IncludeCbor) ->
     Sh.Tx Ledger.TopTx ShelleyEra ->
     Json
-encodeTx (fmt, opts) tx@(Sh.MkShelleyTx x) =
+encodeTx (fmt, opts) (Sh.MkShelleyTx x) =
     encodeObject
         ( encodeTxId (Ledger.txIdTxBody @ShelleyEra (Sh.stBody x))
             <> "spends"
@@ -965,7 +965,7 @@ encodeTx (fmt, opts) tx@(Sh.MkShelleyTx x) =
             <> encodeWitnessSet opts (Sh.stWits x)
             <> if includeTransactionCbor opts
                 then
-                    "cbor" .= encodeByteStringBase16 (encodeCbor @ShelleyEra tx)
+                    "cbor" .= encodeByteStringBase16 (encodeCbor @ShelleyEra x)
                 else
                     mempty
         )

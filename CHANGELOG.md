@@ -13,7 +13,32 @@ math: true
 
 - [`InvalidProtocolParametersUpdate`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3139/InvalidProtocolParametersUpdate) (`code=3139`) has a new optional field, `data.action`, with the governance action of the invalid proposal (Conway and Dijkstra eras).
 
+- New transaction submission error [`BlsKeyAlreadyRegistered`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3177/BlsKeyAlreadyRegistered) (`code=3177`) in the Dijkstra era, when a stake pool registers a BLS key that is already registered. `data.stakePool.id` gives the pool and `data.blsKey` the key.
+
+#### Changed
+
+- Ogmios now works with cardano-node 11.3, built against ouroboros-consensus 6.0, ouroboros-network 3.0, cardano-ledger (core 1.24, conway 1.25, dijkstra 0.6) and Plutus 1.73. Against cardano-node 11.3, previous versions of Ogmios crash on Dijkstra blocks and fail the `queryLedgerState/nonces`, `queryLedgerState/operationalCertificates` and `queryLedgerState/rewardsProvenance` queries; this release fixes that. This release needs cardano-node 11.3: with cardano-node 11.2.x, the `queryLedgerState/nonces` and `queryLedgerState/operationalCertificates` queries fail to decode in every era.
+
+- The dual container image (`cardano-node-ogmios`) and `docker-compose.yml` now ship with `cardano-node==11.3.0`.
+
+- **⚠️ BREAKING-CHANGE ⚠️**: In the Dijkstra protocol parameters (query results, genesis configuration and protocol-parameter updates), `referenceInputsCostPerMultiAssetPolicy` (an ada value) is replaced by `referenceInputsCostPerMultiAssetByte`, an integer number of lovelace per byte.
+
+- **⚠️ BREAKING-CHANGE ⚠️**: Dijkstra blocks have a different `protocol` and a new `leios` object. Blocks from earlier eras are unchanged.
+  - `protocol.version` only has `major`, the highest protocol version that the block producer supports, and no longer has `minor`.
+  - The new `protocol.softwareTag` is a number.
+  - The new block-level object `leios` has `blockBodyContainsLeiosCert` (a boolean) and, when present, `ebReferencesAnnouncement` (`{ hash, size: { bytes } }`).
+
+- In Dijkstra, the BLS key of a stake pool (`blsKey`, in stake pool query results and in the submission errors `code=3172` and `code=3177`) is now uncompressed, following the ledger: `verificationKey` is 192 bytes (384 hex characters) and `proofOfPossession` is 96 bytes (192 hex characters).
+
+- ![TypeScript][] The schema types of the TypeScript client follow the changes above to the Dijkstra protocol parameters and blocks (`LeiosProtocol`, `leios`) and the new error `BlsKeyAlreadyRegistered`.
+
+#### Removed
+
+- Dijkstra transactions no longer get [`StakePoolCostTooLow`](https://ogmios.dev/mini-protocols/local-tx-submission#schema-3143/StakePoolCostTooLow) (`code=3143`), because the ledger removed that rule in the Dijkstra era. Conway is unchanged.
+
 #### Fixed
+
+- `evaluateTransaction` now returns error `code=3004` with the message "Unable to upgrade the transaction to the era of the network." for a transaction marked phase-2 invalid (`isValid=false`) that cannot be upgraded to the Dijkstra era. Before, the request failed with an internal error.
 
 - `evaluateTransaction` now sees the mempool of the node from the first request on a new connection. This includes every request sent over HTTP, since Ogmios handles each one on a new connection. Before, such a request could ignore the mempool, so evaluating a spend of an output that was only in the mempool failed with "Unknown transaction input". The first request on a connection now waits until Ogmios has read the mempool once.
 

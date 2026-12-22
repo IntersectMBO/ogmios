@@ -1,18 +1,18 @@
 { "bootStakeholders":
-    { "3ec9449ccb4e7d8a49c66b1ff072f845a379595dfa404ff6239ef2cc": 1 }
+    { "d648b16415a6600034144429d2532b8f8cf72e9213546e877a89579b": 1 }
 , "heavyDelegation":
-    { "3ec9449ccb4e7d8a49c66b1ff072f845a379595dfa404ff6239ef2cc":
+    { "d648b16415a6600034144429d2532b8f8cf72e9213546e877a89579b":
         { "omega": 0
         , "issuerPk":
-            "xtyO77uSXmt/yOUNFAlUXRAI8kOt1d58fqQjTqrBIySXoMdUSuce4mpekwEVYclv30Sa4vL8zogyhHs8wihdxg=="
+            "RGaooIR+kShF06CLBWcMP24VcC5yOUYBGRUWhIX4gSoCdewgAcqp4nLX50FKWmzw+jyxIwnB5aaXgOO/FqdcKA=="
         , "delegatePk":
-            "rRWCV2kYYTdJMr4Ivl8P3MloJlrkTStNEjD2DXVbeBsCjmjQoCvfTtTFzm6Qsf73kEOC7Qi9m3xqwS4zHtmXBw=="
+            "EnbSbhar0bT8TfQ42EulIRlSCpyUyc1oeZ0Kep/KWg6JmOWS/ig5Hilyd6484W4WKkF9yuc2HiSbn/Kq1/PHXw=="
         , "cert":
-            "d879efd01d447bb3378f88120335a161314386ab687e020ee5f0c73088dbc36ef1264e7b3ccc5e91c988cc26325dba7fab09008c5f55a7d8d8e19950abf8950e"
+            "bebfaf17eb482401369e963e33955d683f0f6aebe94f6e47da765daeb39ab3fa0f91d1f01c4c03a00fe83a3a4f0c8d28ec4540ffdfaba31ec734570e5ca6da07"
         } }
-, "startTime": 1795464068
+, "startTime": 1797850743
 , "nonAvvmBalances":
-    { "2657WMsDfac7FskugSxa5CpNvTm7vx9ZNF7D3Z22QC28dAtgxJKQBTGtLCk2hw9XN":
+    { "2657WMsDfac53qaXU5Wi42RwdqZHpCX9Sfn3WzMbb4qJYc97vfuBD2rXeCbxYSdTX":
         "3000000000" }
 , "blockVersionData":
     { "scriptVersion": 0

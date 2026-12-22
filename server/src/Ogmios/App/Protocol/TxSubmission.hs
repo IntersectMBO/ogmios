@@ -54,6 +54,9 @@ import Cardano.Ledger.Core (
     TopTx,
     eraName,
  )
+import Cardano.Ledger.MempoolTx (
+    unwrapMempoolTx,
+ )
 import Control.Monad.Class.MonadThrow (
     MonadEvaluate (..),
  )
@@ -73,6 +76,9 @@ import Data.Type.Equality (
  )
 import Ogmios.App.Protocol (
     yieldEncoded,
+ )
+import Ogmios.App.Protocol.TxMonitor (
+    localTxMonitorTxId,
  )
 import Ogmios.Control.MonadClock (
     MonadClock (..),
@@ -96,6 +102,8 @@ import Ogmios.Data.EraTranslation (
     MultiEraUTxO (..),
     Upgrade (..),
     upgradeGenTx,
+    upgradeTxToConway,
+    upgradeTxToDijkstra,
  )
 import Ogmios.Data.Json (
     Json,
@@ -123,6 +131,7 @@ import Ogmios.Data.Protocol.TxSubmission (
     TxSubmissionCodecs (..),
     TxSubmissionMessage (..),
     UTxO (..),
+    cannotUpgradeTransaction,
     evaluateExecutionUnits,
     incompatibleEra,
     mergeUtxo,
@@ -155,7 +164,7 @@ import Ouroboros.Consensus.Ledger.Query (
  )
 import Ouroboros.Consensus.Ledger.SupportsMempool (
     ConvertRawTxId (..),
-    HasTxId (..),
+    LocalTxMonitorTx,
  )
 import Ouroboros.Consensus.Shelley.Ledger (
     GenTx (..),
@@ -301,7 +310,7 @@ data ExecutionUnitsEvaluator m block = ExecutionUnitsEvaluator
         (MultiEraUTxO block, GenTx block) ->
         m (EvaluateTransactionResponse block)
     , readMempoolM ::
-        m [GenTx block]
+        m [LocalTxMonitorTx block]
     , clearMempoolM ::
         m ()
     }
@@ -319,13 +328,12 @@ newExecutionUnitsEvaluator ::
     , CanEvaluateScriptsInEra BabbageEra
     , CanEvaluateScriptsInEra ConwayEra
     , CanEvaluateScriptsInEra DijkstraEra
-    , ConvertRawTxId (GenTx (CardanoBlock crypto))
     ) =>
     Logger TraceTxSubmission ->
     m
         ( ExecutionUnitsEvaluator m block
         , LocalStateQueryClient block (Point block) (Query block) m ()
-        , LocalTxMonitorClient (GenTxId block) (GenTx block) SlotNo m ()
+        , LocalTxMonitorClient (GenTxId block) (LocalTxMonitorTx block) SlotNo m ()
         )
 newExecutionUnitsEvaluator tr = do
     evaluateExecutionUnitsRequest <- newEmptyTMVarIO
@@ -354,31 +362,31 @@ newExecutionUnitsEvaluator tr = do
                         return $ Left (incompatibleEra "mary")
                     (_, GenTxAlonzo{}) ->
                         return $ Left (unsupportedEra "alonzo")
-                    (UTxOInBabbageEra utxo, GenTxBabbage (ShelleyTx _id tx)) -> do
+                    (UTxOInBabbageEra utxo, GenTxBabbage (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments { utxoEra = "babbage", transactionEra = "babbage" }
                         return $ Right (SomeEvaluationInAnyEra utxo tx)
-                    (UTxOInBabbageEra utxo, GenTxConway (ShelleyTx _id tx)) -> do
+                    (UTxOInBabbageEra utxo, GenTxConway (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments { utxoEra = "babbage", transactionEra = "conway" }
                         return $ Right (SomeEvaluationInAnyEra (upgrade utxo) tx)
-                    (UTxOInBabbageEra utxo, GenTxDijkstra (ShelleyTx _id tx)) -> do
+                    (UTxOInBabbageEra utxo, GenTxDijkstra (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments { utxoEra = "babbage", transactionEra = "dijkstra" }
                         return $ Right (SomeEvaluationInAnyEra (upgrade $ upgrade utxo) tx)
-                    (UTxOInConwayEra utxo, GenTxBabbage (ShelleyTx _id tx)) -> do
+                    (UTxOInConwayEra utxo, GenTxBabbage (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments { utxoEra = "conway", transactionEra = "babbage" }
-                        return $ Right (SomeEvaluationInAnyEra utxo (upgrade tx))
-                    (UTxOInConwayEra utxo, GenTxConway (ShelleyTx _id tx)) -> do
+                        return $ first cannotUpgradeTransaction $ SomeEvaluationInAnyEra utxo <$> upgradeTxToConway tx
+                    (UTxOInConwayEra utxo, GenTxConway (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments{utxoEra = "conway", transactionEra = "conway"}
                         return $ Right (SomeEvaluationInAnyEra utxo tx)
-                    (UTxOInConwayEra utxo, GenTxDijkstra (ShelleyTx _id tx)) -> do
+                    (UTxOInConwayEra utxo, GenTxDijkstra (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr $ TxSubmissionEvaluateArguments{utxoEra = "conway", transactionEra = "dijkstra"}
                         return $ Right (SomeEvaluationInAnyEra (upgrade utxo) tx)
-                    (UTxOInDijkstraEra utxo, GenTxBabbage (ShelleyTx _id tx)) -> do
+                    (UTxOInDijkstraEra utxo, GenTxBabbage (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr (TxSubmissionEvaluateArguments{utxoEra = "dijkstra", transactionEra = "babbage"})
-                        return $ Right (SomeEvaluationInAnyEra utxo (upgrade $ upgrade tx))
-                    (UTxOInDijkstraEra utxo, GenTxConway (ShelleyTx _id tx)) -> do
+                        return $ first cannotUpgradeTransaction $ SomeEvaluationInAnyEra utxo <$> (upgradeTxToConway tx >>= upgradeTxToDijkstra)
+                    (UTxOInDijkstraEra utxo, GenTxConway (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                         logWith tr (TxSubmissionEvaluateArguments{utxoEra = "dijkstra", transactionEra = "conway"})
-                        return $ Right (SomeEvaluationInAnyEra utxo (upgrade tx))
-                    (UTxOInDijkstraEra utxo, GenTxDijkstra (ShelleyTx _id tx)) -> do
+                        return $ first cannotUpgradeTransaction $ SomeEvaluationInAnyEra utxo <$> upgradeTxToDijkstra tx
+                    (UTxOInDijkstraEra utxo, GenTxDijkstra (ShelleyTx _id (unwrapMempoolTx -> tx))) -> do
                           logWith tr (TxSubmissionEvaluateArguments{utxoEra = "dijkstra", transactionEra = "dijkstra"})
                           return $ Right (SomeEvaluationInAnyEra utxo tx)
             , readMempoolM = do
@@ -392,7 +400,7 @@ newExecutionUnitsEvaluator tr = do
                     <$ logWith
                         tr
                         TxSubmissionLocalMempoolCurrent
-                            { transactions = encodeBase16 . fromShort . toRawTxIdHash . txId <$> txs
+                            { transactions = encodeBase16 . fromShort . toRawTxIdHash . localTxMonitorTxId <$> txs
                             }
             , clearMempoolM = do
                 snapshot <- atomically $ do
@@ -408,20 +416,20 @@ newExecutionUnitsEvaluator tr = do
         )
   where
     mempoolMonitoringClient ::
-        TMVar m [GenTx block] ->
+        TMVar m [LocalTxMonitorTx block] ->
         TVar m (Maybe (SlotNo, Word64)) ->
-        LocalTxMonitorClient (GenTxId block) (GenTx block) SlotNo m ()
+        LocalTxMonitorClient (GenTxId block) (LocalTxMonitorTx block) SlotNo m ()
     mempoolMonitoringClient mempool mempoolSnapshot =
         LocalTxMonitorClient $ pure $ LMM.SendMsgAcquire clientStAwaitAcquire
       where
-        clientStAwaitAcquire :: SlotNo -> m (LMM.ClientStAcquired (GenTxId block) (GenTx block) SlotNo m ())
+        clientStAwaitAcquire :: SlotNo -> m (LMM.ClientStAcquired (GenTxId block) (LocalTxMonitorTx block) SlotNo m ())
         clientStAwaitAcquire slot = do
             now <- getMonotonicTimeNSec
             logWith tr $ TxSubmissionLocalMempoolNewSnapshot{atSlot = unSlotNo slot, ns = now}
             atomically $ void $ tryTakeTMVar mempool
             clientStDrain slot now []
 
-        clientStDrain :: SlotNo -> Word64 -> [GenTx block] -> m (LMM.ClientStAcquired (GenTxId block) (GenTx block) SlotNo m ())
+        clientStDrain :: SlotNo -> Word64 -> [LocalTxMonitorTx block] -> m (LMM.ClientStAcquired (GenTxId block) (LocalTxMonitorTx block) SlotNo m ())
         clientStDrain !slot !start !txs =
             pure $ LMM.SendMsgNextTx $ \case
                 Nothing -> do
@@ -433,7 +441,7 @@ newExecutionUnitsEvaluator tr = do
                     logWith tr
                         $ TxSubmissionLocalMempoolSynchronized
                             { took = Microseconds $ (end - start) `div` 1000
-                            , transactions = encodeBase16 . fromShort . toRawTxIdHash . txId <$> revTxs
+                            , transactions = encodeBase16 . fromShort . toRawTxIdHash . localTxMonitorTxId <$> revTxs
                             }
                     pure $ LMM.SendMsgAwaitAcquire clientStAwaitAcquire
                 Just tx -> do
@@ -608,7 +616,7 @@ selectEra ::
     -- Selector for the Babbage era.
     (HoistQuery Praos ConwayEra -> LSQ.ClientStAcquired block (Point block) (Query block) m ()) ->
     -- Selector for the Dijkstra era.
-    (HoistQuery Praos DijkstraEra -> LSQ.ClientStAcquired block (Point block) (Query block) m ()) ->
+    (HoistQuery Praos2 DijkstraEra -> LSQ.ClientStAcquired block (Point block) (Query block) m ()) ->
     LSQ.ClientStAcquired block (Point block) (Query block) m ()
 selectEra fallback asBabbage asConway asDijkstra =
     LSQ.SendMsgQuery (Ledger.BlockQuery $ HF.QueryHardFork HF.GetCurrentEra)
@@ -664,28 +672,32 @@ newEvaluateTransactionResponse ::
     SomeEvaluationInAnyEra ->
     result
 newEvaluateTransactionResponse callback onError (UTxO networkUtxo) args =
-    case translateToNetworkEra @era args of
-        Nothing ->
-            error
-                "impossible: arguments are not translatable to network era. \
-                \This can't happen because 'selectEra' enforces that queries \
-                \are only executed if the network is either in 'Babbage' or \
-                \'Conway'. The arguments themselves can also only be 'Babbage' \
-                \or 'Conway'. Thus, we can't reach this point with any other \
-                \eras. We _could_ potentially capture this proof in the types \
-                \to convince the compiler of this."
-        Just (UTxO userProvidedUtxo, tx) ->
-            let
-                intersection = Map.intersectionWith (==) userProvidedUtxo networkUtxo
-             in
-                if and intersection
-                    then
-                        callback (UTxO $ userProvidedUtxo <> networkUtxo) tx
-                    else
-                        intersection
-                            & Map.keysSet
-                            & OverlappingAdditionalUtxo
-                            & onError
+    translateToNetworkEra @era args
+        & fromMaybe impossible
+        & either (onError . CannotUpgradeTransaction) checkOverlap
+  where
+    impossible =
+        error
+            "impossible: arguments are not translatable to network era. \
+            \This can't happen because 'selectEra' enforces that queries \
+            \are only executed if the network is either in 'Babbage' or \
+            \'Conway'. The arguments themselves can also only be 'Babbage' \
+            \or 'Conway'. Thus, we can't reach this point with any other \
+            \eras. We _could_ potentially capture this proof in the types \
+            \to convince the compiler of this."
+
+    checkOverlap (UTxO userProvidedUtxo, tx) =
+        let
+            intersection = Map.intersectionWith (==) userProvidedUtxo networkUtxo
+         in
+            if and intersection
+                then
+                    callback (UTxO $ userProvidedUtxo <> networkUtxo) tx
+                else
+                    intersection
+                        & Map.keysSet
+                        & OverlappingAdditionalUtxo
+                        & onError
 
 {- | 99% of the time, we only need to worry about one era: the current one; yet, near hard-forks,
 there is a time where the application needs to be compatible with both the current era and the
@@ -705,7 +717,7 @@ translateToNetworkEra ::
     forall eraNetwork.
     (CanEvaluateScriptsInEra eraNetwork) =>
     SomeEvaluationInAnyEra ->
-    Maybe (UTxO eraNetwork, Tx TopTx eraNetwork)
+    Maybe (Either Text (UTxO eraNetwork, Tx TopTx eraNetwork))
 translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
     translate utxoOrig txOrig
   where
@@ -714,7 +726,7 @@ translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
         (CanEvaluateScriptsInEra eraArgs) =>
         UTxO eraArgs ->
         Tx TopTx eraArgs ->
-        Maybe (UTxO eraNetwork, Tx TopTx eraNetwork)
+        Maybe (Either Text (UTxO eraNetwork, Tx TopTx eraNetwork))
     translate utxo tx =
         let
             eraNetwork  = typeRep @eraNetwork
@@ -726,21 +738,21 @@ translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
             sameEra =
                 case testEquality eraNetwork eraArgs of
                     Just Refl ->
-                        Just (utxo, tx)
+                        Just (Right (utxo, tx))
                     _ ->
                         Nothing
 
             babbageToConway =
                 case (testEquality eraNetwork eraConway, testEquality eraArgs eraBabbage) of
                     (Just Refl, Just Refl) ->
-                        Just (upgrade utxo, upgrade tx)
+                        Just ((upgrade utxo,) <$> upgradeTxToConway tx)
                     _ ->
                         Nothing
 
             conwayToDijkstra =
                 case (testEquality eraNetwork eraDijkstra, testEquality eraArgs eraConway) of
                     (Just Refl, Just Refl) ->
-                        Just (upgrade utxo, upgrade tx)
+                        Just ((upgrade utxo,) <$> upgradeTxToDijkstra tx)
                     _ ->
                         Nothing
          in

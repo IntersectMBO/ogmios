@@ -244,11 +244,47 @@
         , "items": { "$ref": "cardano.json#/definitions/Transaction" }
         }
       , "protocol":
+        { "oneOf":
+          [ { "type": "object"
+            , "additionalProperties": false
+            , "required": [ "version" ]
+            , "properties":
+              { "version": { "$ref": "cardano.json#/definitions/ProtocolVersion" }
+              }
+            }
+          , { "title": "LeiosProtocol"
+            , "type": "object"
+            , "additionalProperties": false
+            , "required": [ "version", "softwareTag" ]
+            , "properties":
+              { "version":
+                { "type": "object"
+                , "additionalProperties": false
+                , "required": [ "major" ]
+                , "properties":
+                  { "major": { "$ref": "cardano.json#/definitions/UInt32" }
+                  }
+                }
+              , "softwareTag": { "$ref": "cardano.json#/definitions/UInt32" }
+              }
+            }
+          ]
+        }
+      , "leios":
         { "type": "object"
         , "additionalProperties": false
-        , "required": [ "version" ]
+        , "required": [ "blockBodyContainsLeiosCert" ]
         , "properties":
-          { "version": { "$ref": "cardano.json#/definitions/ProtocolVersion" }
+          { "blockBodyContainsLeiosCert": { "type": "boolean" }
+          , "ebReferencesAnnouncement":
+            { "type": "object"
+            , "additionalProperties": false
+            , "required": [ "hash", "size" ]
+            , "properties":
+              { "hash": { "$ref": "cardano.json#/definitions/Digest<Blake2b, 256>" }
+              , "size": { "$ref": "cardano.json#/definitions/NumberOfBytes" }
+              }
+            }
           }
         }
       , "issuer":
@@ -286,14 +322,14 @@
       { "verificationKey":
         { "type": "string"
         , "contentEncoding": "base16"
-        , "minLength": 192
-        , "maxLength": 192
+        , "minLength": 384
+        , "maxLength": 384
         }
       , "proofOfPossession":
         { "type": "string"
         , "contentEncoding": "base16"
-        , "minLength": 96
-        , "maxLength": 96
+        , "minLength": 192
+        , "maxLength": 192
         }
       }
     }
@@ -1422,7 +1458,7 @@
           , "perasTargetCommitteeSize"
           , "perasBootstrapRound"
           , "perasQuorumThresholdSafetyMargin"
-          , "referenceInputsCostPerMultiAssetPolicy"
+          , "referenceInputsCostPerMultiAssetByte"
           , "referenceInputsCostPerDatumByte"
           ]
         , "properties":
@@ -1468,7 +1504,7 @@
               ]
             }
           , "perasQuorumThresholdSafetyMargin": { "$ref": "cardano.json#/definitions/Ratio" }
-          , "referenceInputsCostPerMultiAssetPolicy": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
+          , "referenceInputsCostPerMultiAssetByte": { "$ref": "cardano.json#/definitions/UInt64" }
           , "referenceInputsCostPerDatumByte": { "$ref": "cardano.json#/definitions/UInt64" }
           }
         }
@@ -2382,7 +2418,7 @@
           ]
         }
       , "perasQuorumThresholdSafetyMargin": { "$ref": "cardano.json#/definitions/Ratio" }
-      , "referenceInputsCostPerMultiAssetPolicy": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
+      , "referenceInputsCostPerMultiAssetByte": { "$ref": "cardano.json#/definitions/UInt64" }
       , "referenceInputsCostPerDatumByte": { "$ref": "cardano.json#/definitions/UInt64" }
       , "maxValueSize": { "$ref": "cardano.json#/definitions/NumberOfBytes" }
       , "extraEntropy": { "$ref": "cardano.json#/definitions/Nonce" }
@@ -2490,7 +2526,7 @@
           ]
         }
       , "perasQuorumThresholdSafetyMargin": { "$ref": "cardano.json#/definitions/Ratio" }
-      , "referenceInputsCostPerMultiAssetPolicy": { "$ref": "cardano.json#/definitions/Value<AdaOnly>" }
+      , "referenceInputsCostPerMultiAssetByte": { "$ref": "cardano.json#/definitions/UInt64" }
       , "referenceInputsCostPerDatumByte": { "$ref": "cardano.json#/definitions/UInt64" }
       , "stakePoolVotingThresholds": { "$ref": "cardano.json#/definitions/StakePoolVotingThresholds" }
       , "constitutionalCommitteeMinSize": { "$ref": "cardano.json#/definitions/UInt16" }

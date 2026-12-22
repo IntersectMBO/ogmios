@@ -368,10 +368,12 @@ components:
       $ref: "/ogmios.json#/definitions/SubmitTransactionFailure/oneOf/76"
     3176/StakePoolVrfKeyAlreadyRegistered:
       $ref: "/ogmios.json#/definitions/SubmitTransactionFailure/oneOf/77"
-    3997/UnexpectedMempoolError:
+    3177/BlsKeyAlreadyRegistered:
       $ref: "/ogmios.json#/definitions/SubmitTransactionFailure/oneOf/78"
-    3998/UnrecognizedCertificateType:
+    3997/UnexpectedMempoolError:
       $ref: "/ogmios.json#/definitions/SubmitTransactionFailure/oneOf/79"
+    3998/UnrecognizedCertificateType:
+      $ref: "/ogmios.json#/definitions/SubmitTransactionFailure/oneOf/80"
 {{% /embed-async-api %}}
 
 ## API Reference

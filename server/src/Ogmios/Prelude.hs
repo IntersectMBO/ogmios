@@ -57,6 +57,7 @@ module Ogmios.Prelude (
     Era,
     MaryEra,
     Praos,
+    Praos2,
     ShelleyEra,
     TPraos,
     StandardCrypto,
@@ -169,6 +170,9 @@ import Ouroboros.Consensus.HardFork.Combinator (
  )
 import Ouroboros.Consensus.Protocol.Praos (
     Praos,
+ )
+import Ouroboros.Consensus.Protocol.Praos2 (
+    Praos2,
  )
 import Ouroboros.Consensus.Protocol.TPraos (
     StandardCrypto,
@@ -293,7 +297,7 @@ type family EraProto era :: Type where
     EraProto AlonzoEra = TPraos StandardCrypto
     EraProto BabbageEra = Praos StandardCrypto
     EraProto ConwayEra = Praos StandardCrypto
-    EraProto DijkstraEra = Praos StandardCrypto
+    EraProto DijkstraEra = Praos2 StandardCrypto
 
 data ShelleyBasedEra era where
     ShelleyBasedEraShelley :: ShelleyBasedEra ShelleyEra

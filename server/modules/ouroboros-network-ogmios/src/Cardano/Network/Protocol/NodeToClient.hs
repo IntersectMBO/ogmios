@@ -106,6 +106,9 @@ import Data.Kind
 import Data.Map.Strict
     ( (!)
     )
+import Data.Maybe
+    ( fromMaybe
+    )
 import Data.Proxy
     ( Proxy (..)
     )
@@ -142,6 +145,7 @@ import Ouroboros.Consensus.Ledger.SupportsMempool
     ( ConvertRawTxId (..)
     , GenTx
     , GenTxId
+    , LocalTxMonitorTx
     )
 import Ouroboros.Consensus.Network.NodeToClient
     ( ClientCodecs
@@ -283,7 +287,7 @@ data Clients m block = Clients
     , txSubmissionClient
         :: LocalTxSubmissionClient (SerializedTransaction block) (SubmitTransactionError block) m ()
     , txMonitorClient
-        :: NodeToClientVersion -> LocalTxMonitorClient (GenTxId block) (GenTx block) SlotNo m ()
+        :: NodeToClientVersion -> LocalTxMonitorClient (GenTxId block) (LocalTxMonitorTx block) SlotNo m ()
     , stateQueryClient
         :: LocalStateQueryClient block (Point block) (Query block) m ()
     }
@@ -310,8 +314,10 @@ connectClient tr client vData addr = liftIO $ withIOManager $ \iocp -> do
         , nctHandshakeTracer = contramap TrHandshake tr
         }
 
+-- The fallback 'maxBound' can include versions still in development.
 nodeToClientV_Latest :: NodeToClientVersion
-nodeToClientV_Latest = maxBound
+nodeToClientV_Latest =
+    fromMaybe maxBound (snd (latestReleasedNodeVersion (Proxy @Block)))
 
 nodeToClientV_Min :: NodeToClientVersion
 nodeToClientV_Min = NodeToClientV_23
@@ -442,7 +448,7 @@ localTxSubmission unliftIO tr codec client channel =
 -- | Boilerplate for lifting a 'LocalTxMonitorClient'
 localTxMonitor
     :: forall m protocol a.
-        ( protocol ~ LocalTxMonitor (GenTxId Block) (GenTx Block) SlotNo
+        ( protocol ~ LocalTxMonitor (GenTxId Block) (LocalTxMonitorTx Block) SlotNo
         , MonadThrow m
         , MonadEvaluate m
         , NFData a
@@ -453,7 +459,7 @@ localTxMonitor
         -- ^ Base tracer for the mini-protocols
     -> Codec protocol DeserialiseFailure m ByteString
         -- ^ Codec for deserializing / serializing binary data
-    -> LocalTxMonitorClient (GenTxId Block) (GenTx Block) SlotNo m a
+    -> LocalTxMonitorClient (GenTxId Block) (LocalTxMonitorTx Block) SlotNo m a
         -- ^ Actual local tx submission client
     -> Channel m ByteString
         -- ^ A 'Channel' is an abstract communication instrument which

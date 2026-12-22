@@ -153,6 +153,15 @@ encodeEvaluationError reject = \case
                 )
             )
 
+    CannotUpgradeTransaction hint ->
+        reject (Rpc.FaultCustom 3004)
+            "Unable to upgrade the transaction to the era of the network."
+            (pure $ encodeObject
+                ( "reason" .=
+                    encodeText hint
+                )
+            )
+
     NodeTipTooOldErr err ->
         reject (Rpc.FaultCustom 3003)
             "The node is still synchronizing and the ledger isn't yet in an era where \

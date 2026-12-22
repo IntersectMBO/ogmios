@@ -128,10 +128,10 @@ import Ogmios.Data.Json
     , encodeEvaluationError
     , encodeExUnits
     , encodeGenTxId
+    , encodeLocalTxMonitorTx
     , encodePoint
     , encodeSubmitTransactionError
     , encodeTip
-    , encodeTx
     , jsonToByteString
     )
 import Ogmios.Data.Json.Ledger.PredicateFailure
@@ -232,7 +232,7 @@ newWebSocketApp tr unliftIO = do
             , mkTxMonitorCodecs
                 opts
                 encodeGenTxId
-                (encodeTx (metadataFormat, includeCbor))
+                (encodeLocalTxMonitorTx (metadataFormat, includeCbor))
 
             , mkTxSubmissionCodecs
                 opts

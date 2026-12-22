@@ -39,14 +39,24 @@
 -- @
 module Ogmios.App.Protocol.TxMonitor
     ( mkTxMonitorClient
+    , localTxMonitorTxId
     ) where
 
 import Ogmios.Prelude hiding
     ( id
     )
 
+import Cardano.Ledger.Core
+    ( txIdTx
+    )
+import Cardano.Ledger.MempoolTx
+    ( unwrapMempoolTx
+    )
 import Control.Monad.Class.MonadThrow
     ( MonadEvaluate
+    )
+import Data.SOP.Strict
+    ( NS (..)
     )
 import Ogmios.App.Protocol
     ( yieldEncoded
@@ -63,7 +73,6 @@ import Ogmios.Data.Json
 import Ogmios.Data.Protocol.TxMonitor
     ( AcquireMempool (..)
     , AcquireMempoolResponse (..)
-    , GenTx
     , GenTxId
     , HasTransaction (..)
     , HasTransactionResponse (..)
@@ -78,8 +87,15 @@ import Ogmios.Data.Protocol.TxMonitor
     , TxMonitorCodecs (..)
     , TxMonitorMessage (..)
     )
+import Ouroboros.Consensus.Byron.Ledger.Mempool
+    ( LocalTxMonitorTx (ByronLocalTxMonitorTx)
+    )
 import Ouroboros.Consensus.Cardano.Block
     ( TxId (..)
+    )
+import Ouroboros.Consensus.HardFork.Combinator
+    ( LocalTxMonitorTx (HardForkLocalTxMonitorTx)
+    , OneEraLocalTxMonitorTx (..)
     )
 import Ouroboros.Consensus.Ledger.SupportsMempool
     ( HasTxId (..)
@@ -88,7 +104,8 @@ import Ouroboros.Consensus.Node.NetworkProtocolVersion
     ( NodeToClientVersion
     )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
-    ( TxId (..)
+    ( LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
+    , TxId (..)
     )
 import Ouroboros.Network.Protocol.LocalTxMonitor.Client
     ( ClientStAcquired (..)
@@ -103,7 +120,6 @@ mkTxMonitorClient
     :: forall m block crypto.
         ( MonadSTM m
         , MonadEvaluate m
-        , HasTxId (GenTx block)
         , block ~ CardanoBlock crypto
         )
     => (forall a r. m a -> (Json -> m ()) -> Rpc.ToResponse r -> m a -> m a)
@@ -116,7 +132,7 @@ mkTxMonitorClient
         -- ^ An emitter for yielding JSON objects
     -> NodeToClientVersion
         -- ^ Node-to-Client protocol version that was negotiated for this client
-    -> LocalTxMonitorClient (GenTxId block) (GenTx block) SlotNo m ()
+    -> LocalTxMonitorClient (GenTxId block) (LocalTxMonitorTx block) SlotNo m ()
 mkTxMonitorClient defaultWithInternalError TxMonitorCodecs{..} queue yield _nodeToClientV =
     LocalTxMonitorClient clientStIdle
   where
@@ -124,7 +140,7 @@ mkTxMonitorClient defaultWithInternalError TxMonitorCodecs{..} queue yield _node
     await = atomically (readTQueue queue)
 
     clientStIdle
-        :: m (ClientStIdle (GenTxId block) (GenTx block) SlotNo m ())
+        :: m (ClientStIdle (GenTxId block) (LocalTxMonitorTx block) SlotNo m ())
     clientStIdle = await >>= \case
         MsgAcquireMempool AcquireMempool toResponse ->
             defaultWithInternalError clientStIdle yield toResponse $ do
@@ -145,7 +161,7 @@ mkTxMonitorClient defaultWithInternalError TxMonitorCodecs{..} queue yield _node
             clientStIdle
 
     clientStAcquired
-        :: m (ClientStAcquired (GenTxId block) (GenTx block) SlotNo m ())
+        :: m (ClientStAcquired (GenTxId block) (LocalTxMonitorTx block) SlotNo m ())
     clientStAcquired = await >>= \case
         MsgAcquireMempool AcquireMempool toResponse ->
             defaultWithInternalError clientStAcquired yield toResponse $ do
@@ -157,7 +173,7 @@ mkTxMonitorClient defaultWithInternalError TxMonitorCodecs{..} queue yield _node
                 pure $ SendMsgNextTx $ \mTx -> do
                     let response = case fields of
                             Nothing ->
-                                NextTransactionResponseId (txId <$> mTx)
+                                NextTransactionResponseId (localTxMonitorTxId <$> mTx)
                             Just NextTransactionAllFields ->
                                 NextTransactionResponseTx mTx
                     -- On an encoding failure the client gets an internal error, and the
@@ -231,3 +247,25 @@ inMultipleEras id =
     -- when a new era becomes available. From there, one should update
     -- the list above to contain that latest era.
     _compilerWarning = keepRedundantConstraint (Proxy @constraint)
+
+-- | The transaction id of a monitored transaction, in the era it is in.
+localTxMonitorTxId
+    :: LocalTxMonitorTx (CardanoBlock crypto)
+    -> GenTxId (CardanoBlock crypto)
+localTxMonitorTxId (HardForkLocalTxMonitorTx (OneEraLocalTxMonitorTx tx)) = case tx of
+    Z (ByronLocalTxMonitorTx x) ->
+        GenTxIdByron (txId x)
+    S (Z (ShelleyLocalTxMonitorTx x)) ->
+        GenTxIdShelley (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (Z (ShelleyLocalTxMonitorTx x))) ->
+        GenTxIdAllegra (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (S (Z (ShelleyLocalTxMonitorTx x)))) ->
+        GenTxIdMary (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (S (S (Z (ShelleyLocalTxMonitorTx x))))) ->
+        GenTxIdAlonzo (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))) ->
+        GenTxIdBabbage (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x))))))) ->
+        GenTxIdConway (ShelleyTxId (txIdTx (unwrapMempoolTx x)))
+    S (S (S (S (S (S (S (Z (ShelleyLocalTxMonitorTx x)))))))) ->
+        GenTxIdDijkstra (ShelleyTxId (txIdTx x))
