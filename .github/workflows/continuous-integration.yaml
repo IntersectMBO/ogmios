@@ -17,6 +17,8 @@ cache-mode: none
 
 env:
   CARDANO_NODE_VERSION: "12.0.1"
+  # The commit of the CARDANO_NODE_VERSION tag, for the devnet jobs.
+  CARDANO_NODE_FLAKE: github:IntersectMBO/cardano-node/3d11801b2dbec354dfcd66943981f553a6b0093b
   # cardano-playground has no node 12 tag yet, so configs are pinned to a commit.
   CARDANO_CONFIG_REV: "c8d7b74b11d7521c6c0cb63addaa87a42f19161b"
   NETWORK: preview
@@ -171,9 +173,6 @@ jobs:
     # The waits for Hydra and for the devnet add up to about 50 minutes.
     timeout-minutes: 75
     runs-on: ubuntu-24.04
-    env:
-      # cardano-node 12.0.1
-      CARDANO_NODE_FLAKE: github:IntersectMBO/cardano-node/3d11801b2dbec354dfcd66943981f553a6b0093b
     steps:
     - name: Checkout repository
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -214,9 +213,6 @@ jobs:
     # The waits for Hydra and for the devnet add up to about 50 minutes.
     timeout-minutes: 75
     runs-on: ubuntu-24.04
-    env:
-      # cardano-node 12.0.1
-      CARDANO_NODE_FLAKE: github:IntersectMBO/cardano-node/3d11801b2dbec354dfcd66943981f553a6b0093b
     steps:
     - name: Checkout repository
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
