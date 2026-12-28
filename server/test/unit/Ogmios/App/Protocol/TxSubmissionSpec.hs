@@ -33,6 +33,8 @@ import Ogmios.Control.MonadLog
 import Ogmios.Data.EraTranslation
     ( MultiEraUTxO (..)
     , Upgrade (..)
+    , upgradeTxToConway
+    , upgradeTxToDijkstra
     )
 import Ogmios.Data.Ledger.ScriptFailure
     ( EvaluateTransactionError (..)
@@ -97,6 +99,7 @@ import Test.Hspec
     , it
     , parallel
     , shouldReturn
+    , shouldSatisfy
     )
 import Test.Hspec.QuickCheck
     ( prop
@@ -116,6 +119,7 @@ import Test.QuickCheck
     , (==>)
     )
 
+import qualified Cardano.Ledger.Alonzo.Tx as Alonzo
 import qualified Data.Map as Map
 import qualified Data.OMap.Strict as OMap
 import qualified Data.Set as Set
@@ -130,6 +134,9 @@ spec = parallel $ do
         prop "resulting UTxO is the union of network <> user-defined" prop_merge
         prop "succeeds when fully identical" prop_coherent_intersection
         prop "fails on ambiguous intersection" prop_ambiguous_intersection
+        prop "upgrades Babbage arguments to a Dijkstra network" prop_babbage_to_dijkstra
+        it "fails to upgrade a phase-2 invalid Babbage transaction to Dijkstra" spec_phase2_invalid_to_dijkstra
+        it "fails on arguments of a later era than the network" spec_later_era_than_network
 
     context "mergeUtxo" $ do
         prop "keeps both sides when the eras differ" prop_merge_across_eras
@@ -202,6 +209,45 @@ prop_ambiguous_intersection =
             )
             (UTxO utxoNetwork)
             (SomeEvaluationInAnyEra (UTxO utxoUser) tx)
+
+prop_babbage_to_dijkstra :: Property
+prop_babbage_to_dijkstra =
+    forAllShrinkBlind genUtxoBabbage shrinkUtxo $ \utxo ->
+        counterexample "not upgraded"
+            $ newEvaluateTransactionResponse @DijkstraEra
+                (\u tx -> u == upgrade (upgrade utxo) && Right tx == expected)
+                (const False)
+                mempty
+                (SomeEvaluationInAnyEra @BabbageEra utxo (mkBasicTx mkBasicTxBody))
+  where
+    expected = upgradeTxToConway (mkBasicTx mkBasicTxBody) >>= upgradeTxToDijkstra
+
+spec_phase2_invalid_to_dijkstra :: IO ()
+spec_phase2_invalid_to_dijkstra =
+    newEvaluateTransactionResponse @DijkstraEra
+        (\_ _ -> Nothing)
+        Just
+        mempty
+        (SomeEvaluationInAnyEra @BabbageEra mempty tx)
+        `shouldSatisfy` isCannotUpgrade
+  where
+    tx = mkBasicTx mkBasicTxBody & Alonzo.isPhase2ValidTxL .~ Alonzo.Phase2Invalid
+
+spec_later_era_than_network :: IO ()
+spec_later_era_than_network = do
+    onBabbage conway `shouldSatisfy` isCannotUpgrade
+    onBabbage dijkstra `shouldSatisfy` isCannotUpgrade
+    onConway dijkstra `shouldSatisfy` isCannotUpgrade
+  where
+    conway = SomeEvaluationInAnyEra @ConwayEra mempty (mkBasicTx mkBasicTxBody)
+    dijkstra = SomeEvaluationInAnyEra @DijkstraEra mempty (mkBasicTx mkBasicTxBody)
+    onBabbage = newEvaluateTransactionResponse @BabbageEra (\_ _ -> Nothing) Just mempty
+    onConway = newEvaluateTransactionResponse @ConwayEra (\_ _ -> Nothing) Just mempty
+
+isCannotUpgrade :: Maybe EvaluateTransactionError -> Bool
+isCannotUpgrade = \case
+    Just CannotUpgradeTransaction{} -> True
+    _ -> False
 
 prop_merge_across_eras :: Property
 prop_merge_across_eras =

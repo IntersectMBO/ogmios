@@ -30,6 +30,20 @@ const proposalTransactionCbor = process.env.DIJKSTRA_PROPOSAL_TX_CBOR
 const proposalTransactionId = process.env.DIJKSTRA_PROPOSAL_TX_ID
 const subOutputSpendCbor = process.env.DIJKSTRA_SUB_OUTPUT_SPEND_CBOR
 
+// Both transactions decode as Babbage transactions. Their inputs do not exist.
+// The first one has no scripts; the second one has its redeemers in a list.
+const babbageTransactionCbor =
+  '83a4008182582039786f186d94d8dd0b4fcf05d1458b18cd5fd8c6823364612f4a3c11b77e7cc700' +
+  '018282581d60f8a68cd18e59a6ace848155a0e967af64f4d00cf8acee8adc95a6b0d1a05f5e10082' +
+  '581d60f8a68cd18e59a6ace848155a0e967af64f4d00cf8acee8adc95a6b0d1b000000d18635a3cf' +
+  '021a0002a331031878a10081825820eb94e8236e2099357fa499bfbc415968691573f25ec77435b7' +
+  '949f5fdfaa5da05840c8c0c016b714adb318a9495849c8ec647bc9742ef2b4cd03b9bc8694b65a42' +
+  'dbe3a2275ebcfe482c246fc8fbc34aa8dcebf18a4c3836b3ce8473e990d61c1506f6'
+const babbageRedeemerListTransactionCbor =
+  '84A300818258204E9A66B7E310F004893EEF615E11F8AE6C3328CF2BFDB32F6E40063636D42D7C00' +
+  '018182581D70C40F9129C2684046EB02325B96CA2899A6FA6478C1DDE9B5C53206A51A00D59F8002' +
+  '00A10581840000D8799F4D48656C6C6F2C20576F726C6421FF820000F5F6'
+
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
   process.kill(pid, 'SIGSTOP')
@@ -247,6 +261,31 @@ describeOnDevnet('Dijkstra devnet', () => {
       expect(asNumbers(read)).toEqual(asNumbers({ ...fromFile, costModels }))
       // Ogmios gives the deposit per byte, and the genesis file per word of 8 bytes.
       expect(asNumbers(parameters.minUtxoDepositCoefficient)).toBe(Math.floor(lovelacePerUTxOWord / 8))
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  // The mempool is empty by now. A Dijkstra transaction in it would upgrade the
+  // UTxO of the request before the transaction, and take another path.
+  it('evaluates a Babbage transaction', async () => {
+    const context = await dummyInteractionContext()
+    try {
+      await expect(evaluateTransaction(context, babbageTransactionCbor)).resolves.toEqual([])
+      await expect(networkTip(context)).resolves.toBeDefined()
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  it('fails to upgrade a Babbage transaction with a list of redeemers, and keeps the connection open', async () => {
+    const context = await dummyInteractionContext()
+    try {
+      await expect(evaluateTransaction(context, babbageRedeemerListTransactionCbor)).rejects.toMatchObject({
+        code: 3004,
+        data: { reason: expect.stringContaining('List encoding of redeemers not supported') }
+      })
+      await expect(networkTip(context)).resolves.toBeDefined()
     } finally {
       context.socket.close()
     }

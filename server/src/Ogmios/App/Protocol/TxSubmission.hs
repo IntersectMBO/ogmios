@@ -673,19 +673,8 @@ newEvaluateTransactionResponse ::
     result
 newEvaluateTransactionResponse callback onError (UTxO networkUtxo) args =
     translateToNetworkEra @era args
-        & fromMaybe impossible
         & either (onError . CannotUpgradeTransaction) checkOverlap
   where
-    impossible =
-        error
-            "impossible: arguments are not translatable to network era. \
-            \This can't happen because 'selectEra' enforces that queries \
-            \are only executed if the network is either in 'Babbage' or \
-            \'Conway'. The arguments themselves can also only be 'Babbage' \
-            \or 'Conway'. Thus, we can't reach this point with any other \
-            \eras. We _could_ potentially capture this proof in the types \
-            \to convince the compiler of this."
-
     checkOverlap (UTxO userProvidedUtxo, tx) =
         let
             intersection = Map.intersectionWith (==) userProvidedUtxo networkUtxo
@@ -717,7 +706,7 @@ translateToNetworkEra ::
     forall eraNetwork.
     (CanEvaluateScriptsInEra eraNetwork) =>
     SomeEvaluationInAnyEra ->
-    Maybe (Either Text (UTxO eraNetwork, Tx TopTx eraNetwork))
+    Either Text (UTxO eraNetwork, Tx TopTx eraNetwork)
 translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
     translate utxoOrig txOrig
   where
@@ -726,7 +715,7 @@ translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
         (CanEvaluateScriptsInEra eraArgs) =>
         UTxO eraArgs ->
         Tx TopTx eraArgs ->
-        Maybe (Either Text (UTxO eraNetwork, Tx TopTx eraNetwork))
+        Either Text (UTxO eraNetwork, Tx TopTx eraNetwork)
     translate utxo tx =
         let
             eraNetwork  = typeRep @eraNetwork
@@ -749,6 +738,13 @@ translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
                     _ ->
                         Nothing
 
+            babbageToDijkstra =
+                case (testEquality eraNetwork eraDijkstra, testEquality eraArgs eraBabbage) of
+                    (Just Refl, Just Refl) ->
+                        Just ((upgrade (upgrade utxo),) <$> (upgradeTxToConway tx >>= upgradeTxToDijkstra))
+                    _ ->
+                        Nothing
+
             conwayToDijkstra =
                 case (testEquality eraNetwork eraDijkstra, testEquality eraArgs eraConway) of
                     (Just Refl, Just Refl) ->
@@ -756,7 +752,10 @@ translateToNetworkEra (SomeEvaluationInAnyEra utxoOrig txOrig) =
                     _ ->
                         Nothing
          in
-            sameEra <|> babbageToConway <|> conwayToDijkstra
+            -- What is left needs a later era than the network's: eras are never downgraded.
+            fromMaybe
+                (Left "the transaction or the additional UTxO needs a later era than the one of the network.")
+                (sameEra <|> babbageToConway <|> babbageToDijkstra <|> conwayToDijkstra)
 
 --
 -- Logs
