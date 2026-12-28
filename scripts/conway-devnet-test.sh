@@ -21,7 +21,7 @@
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
-#   Needs cardano-testnet, cardano-node (11.2.0 or later), cardano-cli, jq and
+#   Needs cardano-testnet, cardano-node (11.3.0 or later), cardano-cli, jq and
 #   curl on the PATH. Ogmios listens on port 1337.
 #
 # Usage: ./conway-devnet-test.sh OGMIOS_BIN COMMAND [ARGS...]
@@ -110,10 +110,10 @@ utxo_exists() {
 echo "Starting the devnet in $WORK."
 cardano-testnet create-env --nodes spo,relay --testnet-magic "$MAGIC" --output "$WORK/env" \
   > "$WORK/create-env.log" 2>&1 || fail "cardano-testnet create-env failed"
-# On cardano-node 11.3.0, create-env makes a devnet in the Dijkstra era, at
+# On cardano-node 12.0.1, create-env makes a devnet in the Dijkstra era, at
 # protocol version 12. Take the Dijkstra hard fork out, and start at protocol
-# version 11, so the devnet stays in Conway. cardano-testnet updates the hash of
-# the changed file when it starts.
+# version 11, so the devnet stays in Conway. The node needs the Dijkstra genesis
+# to start. cardano-testnet updates the hash of the changed file when it starts.
 jq 'del(.Configuration.Testing.TestDijkstraHardForkAtEpoch)
   | .Configuration.Testing.ExperimentalHardForksEnabled = false' "$WORK/env/configuration.yaml" > "$WORK/config.json"
 mv "$WORK/config.json" "$WORK/env/configuration.yaml"

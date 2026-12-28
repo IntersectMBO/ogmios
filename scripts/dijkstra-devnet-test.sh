@@ -27,7 +27,7 @@
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
-#   Needs cardano-testnet, cardano-node (11.2.0 or later), cardano-cli, jq and
+#   Needs cardano-testnet, cardano-node (11.3.0 or later), cardano-cli, jq and
 #   curl on the PATH. Ogmios listens on port 1337.
 #
 # Usage: ./dijkstra-devnet-test.sh OGMIOS_BIN COMMAND [ARGS...]

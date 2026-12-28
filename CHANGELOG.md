@@ -9,6 +9,10 @@ math: true
 
 ### [Unreleased]
 
+#### Changed
+
+- Ogmios now works with cardano-node 12.0.1, built against ouroboros-consensus 6.1, ouroboros-network 3.0, cardano-ledger (core 1.25, conway 1.25, dijkstra 0.7) and Plutus 1.73. This release needs cardano-node 11.3 or later.
+
 #### Fixed
 
 - `queryNetwork/genesisConfiguration` for the Dijkstra era now works with the node configuration of cardano-node 12. Before, it failed with error `code=2004`, saying that `DijkstraGenesisFile` was missing.
