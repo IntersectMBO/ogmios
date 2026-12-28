@@ -16,10 +16,9 @@ permissions:
 cache-mode: none
 
 env:
-  CARDANO_NODE_VERSION: "11.1.1"
-  # cardano-playground has no node-11.1.1-config tag yet, so configs stay
-  # pinned to the newest tagged set.
-  CARDANO_CONFIG_TAG: "node-11.0.1-config"
+  CARDANO_NODE_VERSION: "12.0.1"
+  # cardano-playground has no node 12 tag yet, so configs are pinned to a commit.
+  CARDANO_CONFIG_REV: "c8d7b74b11d7521c6c0cb63addaa87a42f19161b"
   NETWORK: preview
 
 jobs:
@@ -69,12 +68,11 @@ jobs:
     # This routes fork jobs; GitHub's fork secret/token restrictions enforce isolation.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
-      S3_DB_PATH: s3://${{ secrets.AWS_S3_BUCKET }}/db-preview
-      # Preview is past the Dijkstra fork (2026-12-28) and node 11.1.1 cannot follow it.
-      # Set to 'true' again with cardano-node 12.
-      PREVIEW_TESTS: 'false'
+      S3_DB_PATH: s3://${{ secrets.AWS_S3_BUCKET }}/db-preview-node12
     # needs:
     # - wait-for-hydra
+    # Up to 30 minutes of this is the wait for Hydra.
+    timeout-minutes: 90
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout repository
@@ -92,19 +90,18 @@ jobs:
       uses: ./.github/actions/ogmios-from-hydra
 
     - name: Download cardano-node configs
-      if: env.PREVIEW_TESTS == 'true'
       env:
-        BASE_URL: https://raw.githubusercontent.com/input-output-hk/cardano-playground/refs/tags/${{ env.CARDANO_CONFIG_TAG }}/docs/environments/preview
+        BASE_URL: https://raw.githubusercontent.com/input-output-hk/cardano-playground/${{ env.CARDANO_CONFIG_REV }}/docs/environments-pre/preview
       run: |
         mkdir -p config/preview
         cd config/preview
         for f in config.json topology.json peer-snapshot.json checkpoints.json \
-                 byron-genesis.json shelley-genesis.json alonzo-genesis.json conway-genesis.json; do
+                 byron-genesis.json shelley-genesis.json alonzo-genesis.json conway-genesis.json \
+                 dijkstra-genesis.json; do
           curl -sfLO "$BASE_URL/$f"
         done
 
     - name: Configure AWS credentials
-      if: env.PREVIEW_TESTS == 'true'
       uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c # v4
       with:
         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -114,12 +111,16 @@ jobs:
     # Read-only: Network Synchronization is the only writer of this cache, so
     # concurrent pull request runs cannot delete each other's objects.
     - name: Restore cardano-node DB from S3
-      if: env.PREVIEW_TESTS == 'true'
       env:
         RUNNER_TEMP: ${{ runner.temp }}
       run: |
         nix shell nixpkgs#s5cmd -c \
           ./.github/workflows/scripts/preview-db-restore.sh "$S3_DB_PATH" "$RUNNER_TEMP/db-preview"
+        # A replay from genesis would not finish within this job.
+        if ! compgen -G "$RUNNER_TEMP/db-preview/ledger/*/meta" > /dev/null; then
+          echo "::error::No ledger snapshot in the cache; run Network Synchronization first."
+          exit 1
+        fi
 
     - name: Setup Node.js
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -133,13 +134,9 @@ jobs:
         yarn build
         yarn lint
 
-    - name: Run the tests that need no node
-      if: env.PREVIEW_TESTS != 'true'
-      run: yarn --cwd clients/TypeScript/packages/client test JsonSchema.test Connection.test util.test
-
     - name: Start cardano-node and wait for sync
-      if: env.PREVIEW_TESTS == 'true'
       id: sync
+      timeout-minutes: 45
       working-directory: clients/TypeScript
       env:
         CONFDIR: ${{ github.workspace }}/config/preview
@@ -156,19 +153,18 @@ jobs:
         ../../scripts/wait-for-sync.sh 1337 1 "docker logs --since 10s cardano-node"
 
     - name: Run integration tests
-      if: env.PREVIEW_TESTS == 'true'
       working-directory: clients/TypeScript
       run: yarn test
 
     # A node under load takes well over the 10s default to flush and write its
     # clean-shutdown marker; without it the next start revalidates everything.
     - name: Stop cardano-node
-      if: always() && env.PREVIEW_TESTS == 'true' && steps.sync.outcome != 'skipped'
+      if: always() && steps.sync.outcome != 'skipped'
       run: |
         docker stop -t 300 cardano-node || true
         docker rm cardano-node || true
 
-  # Preview has no Dijkstra blocks, so this job makes its own Dijkstra devnet.
+  # The test needs to control the chain, so this job makes its own Dijkstra devnet.
   dijkstra_devnet:
     # The ogmios binary comes from Hydra, which may not build pull requests from forks.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -210,8 +206,8 @@ jobs:
           scripts/dijkstra-devnet-test.sh server/bin/ogmios \
           yarn --cwd clients/TypeScript/packages/client test DijkstraDevnet
 
-  # The preview tests run on an older cardano-node (CARDANO_NODE_VERSION), so
-  # this job makes its own Conway devnet, at protocol version 11.
+  # Preview has left the Conway era, so this job makes its own Conway devnet,
+  # at protocol version 11.
   conway_devnet:
     # The ogmios binary comes from Hydra, which may not build pull requests from forks.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

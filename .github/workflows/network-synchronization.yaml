@@ -18,11 +18,11 @@ permissions:
 cache-mode: none
 
 env:
-  CARDANO_NODE_VERSION: "11.1.1"
-  # cardano-playground has no node-11.1.1-config tag yet, so configs stay
-  # pinned to the newest tagged set.
-  CARDANO_CONFIG_TAG: "node-11.0.1-config"
-  S3_DB_PATH: s3://${{ secrets.AWS_S3_BUCKET }}/db-preview
+  CARDANO_NODE_VERSION: "12.0.1"
+  # cardano-playground has no node 12 tag yet, so configs are pinned to a commit.
+  CARDANO_CONFIG_REV: "c8d7b74b11d7521c6c0cb63addaa87a42f19161b"
+  S3_DB_PATH: s3://${{ secrets.AWS_S3_BUCKET }}/db-preview-node12
+  SEED_DB_PATH: s3://${{ secrets.AWS_S3_BUCKET }}/db-preview
 
 jobs:
   sync_and_cache:
@@ -39,14 +39,19 @@ jobs:
 
     - name: Download cardano-node configs
       env:
-        BASE_URL: https://raw.githubusercontent.com/input-output-hk/cardano-playground/refs/tags/${{ env.CARDANO_CONFIG_TAG }}/docs/environments/preview
+        BASE_URL: https://raw.githubusercontent.com/input-output-hk/cardano-playground/${{ env.CARDANO_CONFIG_REV }}/docs/environments-pre/preview
       run: |
         mkdir -p config/preview
         cd config/preview
         for f in config.json topology.json peer-snapshot.json checkpoints.json \
-                 byron-genesis.json shelley-genesis.json alonzo-genesis.json conway-genesis.json; do
+                 byron-genesis.json shelley-genesis.json alonzo-genesis.json conway-genesis.json \
+                 dijkstra-genesis.json; do
           curl -sfLO "$BASE_URL/$f"
         done
+        # Write snapshots often and at once, so that the saved database has a recent one.
+        jq '.Configuration.Storage.LedgerDB.Snapshots +=
+              {Interval: 4320, RateLimit: 0, MinDelay: 0, MaxDelay: 0}' config.json > config.json.new
+        mv config.json.new config.json
 
     - name: Configure AWS credentials
       uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c # v4
@@ -65,8 +70,16 @@ jobs:
       env:
         RUNNER_TEMP: ${{ runner.temp }}
       run: |
-        nix shell nixpkgs#s5cmd -c \
-          ./.github/workflows/scripts/preview-db-restore.sh "$S3_DB_PATH" "$RUNNER_TEMP/db-preview"
+        restore() {
+          nix shell nixpkgs#s5cmd -c \
+            ./.github/workflows/scripts/preview-db-restore.sh "$1" "$RUNNER_TEMP/db-preview"
+        }
+        restore "$S3_DB_PATH"
+        # Seeds the new prefix until it has a snapshot; remove once db-preview-node12 is filled.
+        if ! compgen -G "$RUNNER_TEMP/db-preview/ledger/*/meta" > /dev/null; then
+          restore "$SEED_DB_PATH"
+          rm -rf "$RUNNER_TEMP/db-preview/ledger"
+        fi
 
     - name: Sync node
       id: sync

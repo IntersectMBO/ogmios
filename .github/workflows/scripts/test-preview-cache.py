@@ -109,7 +109,7 @@ class CacheTests(unittest.TestCase):
             'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
             'BUCKET': str(self.bucket), 'CALL_LOG': str(self.log),
             'RUNNER_TEMP': str(self.root), 'CONFDIR': str(self.root / 'config'),
-            'CARDANO_NODE_VERSION': '11.1.1', 'DOCKER_LOG': str(self.root / 'docker-log'),
+            'CARDANO_NODE_VERSION': '12.0.1', 'DOCKER_LOG': str(self.root / 'docker-log'),
             'QUERY_COUNT': str(self.root / 'query-count'),
         }
         for name, body in [('s5cmd', S5CMD), ('docker', DOCKER), ('sleep', 'import time; time.sleep(0.01)')]:
@@ -272,6 +272,7 @@ os.execv({real_du!r}, [{real_du!r}, *sys.argv[1:]])
         sock=socket.socket(socket.AF_UNIX)
         sock.bind(str(self.root / 'ipc/node.socket'))
         self.addCleanup(sock.close)
+        self.put(self.root / 'db-preview', 'ledger/999999999/meta')
 
     def test_sync_passes_explicit_socket_and_reaches_target(self):
         self.node_socket()
@@ -320,6 +321,16 @@ os.execv({real_du!r}, [{real_du!r}, *sys.argv[1:]])
                                  extra={'TIP_RESPONSES':'[{}]', 'SYNC_TIMEOUT_SECONDS':'1'})
         self.assertIn('Waiting for node to report sync progress', result.stderr)
         self.assertIn('Timed out waiting for node to sync', result.stderr)
+
+    def test_sync_requires_a_complete_dijkstra_snapshot(self):
+        self.node_socket()
+        shutil.rmtree(self.root / 'db-preview')
+        for name in ['ledger/77/meta', 'ledger/999999999/state']:
+            self.put(self.root / 'db-preview', name)
+        result = self.run_script('preview-node-sync.sh', ok=False, args=['1'],
+                                 extra={'SNAPSHOT_TIMEOUT_SECONDS':'1'})
+        self.assertIn('No ledger snapshot at or after slot', result.stderr)
+        self.run_script('preview-node-sync.sh', args=['0.5'])
 
 
 if __name__ == '__main__':
