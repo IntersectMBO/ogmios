@@ -16,7 +16,8 @@
 #   Two more transactions are built, that the ledger rejects:
 #   CONWAY_UNREGISTERED_DREP_TX_CBOR delegates votes to CONWAY_UNREGISTERED_DREP,
 #   a DRep key hash that is not registered, and CONWAY_WRONG_TREASURY_TX_CBOR
-#   declares a current treasury value of 1 lovelace.
+#   declares a current treasury value of 1 lovelace. CONWAY_DIJKSTRA_GENESIS is
+#   set to the Dijkstra genesis file of the devnet.
 #   Everything started here stops when the script ends. The files of the
 #   devnet are removed, unless the script fails.
 #
@@ -110,10 +111,10 @@ echo "Starting the devnet in $WORK."
 cardano-testnet create-env --nodes spo,relay --testnet-magic "$MAGIC" --output "$WORK/env" \
   > "$WORK/create-env.log" 2>&1 || fail "cardano-testnet create-env failed"
 # On cardano-node 11.3.0, create-env makes a devnet in the Dijkstra era, at
-# protocol version 12. Take Dijkstra out, and start at protocol version 11, so
-# the devnet stays in Conway. cardano-testnet updates the hash of the changed
-# genesis file when it starts.
-jq 'del(.Configuration.Testing.TestDijkstraHardForkAtEpoch, .Configuration.Testing.DijkstraGenesisFile, .Configuration.Testing.DijkstraGenesisHash)
+# protocol version 12. Take the Dijkstra hard fork out, and start at protocol
+# version 11, so the devnet stays in Conway. cardano-testnet updates the hash of
+# the changed file when it starts.
+jq 'del(.Configuration.Testing.TestDijkstraHardForkAtEpoch)
   | .Configuration.Testing.ExperimentalHardForksEnabled = false' "$WORK/env/configuration.yaml" > "$WORK/config.json"
 mv "$WORK/config.json" "$WORK/env/configuration.yaml"
 jq '.protocolParams.protocolVersion = { major: 11, minor: 0 }' "$WORK/env/shelley-genesis.json" > "$WORK/shelley-genesis.json"
@@ -221,6 +222,7 @@ CONWAY_UNREGISTERED_DREP_TX_CBOR=$(jq -r .cborHex "$WORK/vote-delegation.signed.
 CONWAY_WRONG_TREASURY_TX_CBOR=$(jq -r .cborHex "$WORK/treasury.signed.json")
 export CONWAY_TX_ID CONWAY_TX_CBOR CONWAY_PRODUCER_PID CONWAY_DUMP_FILE
 export CONWAY_UNREGISTERED_DREP CONWAY_UNREGISTERED_DREP_TX_CBOR CONWAY_WRONG_TREASURY_TX_CBOR
+export CONWAY_DIJKSTRA_GENESIS="$WORK/env/dijkstra-genesis.json"
 echo "Built transaction $CONWAY_TX_ID."
 
 "$@"

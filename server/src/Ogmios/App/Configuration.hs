@@ -124,19 +124,19 @@ mkSystemStart =
 
 -- | Look up a genesis file setting of the node configuration. Since
 -- cardano-node 11.2.0, the setting sits in the @Protocol@ section under
--- @Configuration@, or in the @Testing@ section for the Dijkstra genesis. The
--- node also accepts it loose under @Configuration@, or at the top level as
--- before.
+-- @Configuration@; before cardano-node 12, the Dijkstra genesis sits in the
+-- @Testing@ section. The node also accepts it loose under @Configuration@, or
+-- at the top level as before.
 lookupNodeConfig :: Key -> Json.Value -> Maybe Text
 lookupNodeConfig k nodeConfig = asum
-    [ nodeConfig ^? key "Configuration" . key section . key k . _String
+    [ inSection "Protocol"
+    , guard (k == "DijkstraGenesisFile") *> inSection "Testing"
     , nodeConfig ^? key "Configuration" . key k . _String
     , nodeConfig ^? key k . _String
     ]
   where
-    section
-        | k == "DijkstraGenesisFile" = "Testing"
-        | otherwise = "Protocol"
+    inSection section =
+        nodeConfig ^? key "Configuration" . key section . key k . _String
 
 readByronGenesis :: MonadIO m => FilePath -> m (GenesisConfig ByronEra)
 readByronGenesis configFile = do

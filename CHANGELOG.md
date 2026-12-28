@@ -7,6 +7,12 @@ pre: "<b>6. </b>"
 math: true
 ---
 
+### [Unreleased]
+
+#### Fixed
+
+- `queryNetwork/genesisConfiguration` for the Dijkstra era now works with the node configuration of cardano-node 12. Before, it failed with error `code=2004`, saying that `DijkstraGenesisFile` was missing.
+
 ### [6.16.0] - 2026-12-28
 
 #### Added
