@@ -334,6 +334,7 @@ import qualified Ogmios.Data.Json.Dijkstra as Dijkstra
 import qualified Ogmios.Data.Json.Mary as Mary
 import qualified Ogmios.Data.Json.Shelley as Shelley
 
+import qualified Cardano.Crypto.Hash.Class as CC
 import qualified Cardano.Ledger.Address as Ledger
 import qualified Cardano.Ledger.Alonzo.Plutus.TxInfo as Al
 import qualified Cardano.Ledger.Alonzo.TxAuxData as Al
@@ -348,6 +349,7 @@ import qualified Cardano.Ledger.Dijkstra.Scripts as Di
 import qualified Cardano.Ledger.Dijkstra.TxBody as Di
 import qualified Cardano.Ledger.Mary.Value as Ma
 import qualified Cardano.Ledger.Plutus.Data as Ledger
+import qualified Cardano.Protocol.TPraos.BlockHeader as TPraos
 import qualified Codec.Json.Rpc as Rpc
 import qualified Codec.Json.Rpc.Handler as Rpc
 import qualified Data.Aeson as Json
@@ -632,6 +634,14 @@ spec = do
                         `shouldBe` Just [aesonQQ|{ "range": 1234 }|]
                 _ ->
                     expectationFailure "the proposed protocol parameters are not a JSON object"
+
+    context "Shelley block ancestor" $ do
+        specify "is \"genesis\" or the hash of the previous block in hex" $ do
+            let hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" :: String
+                hash = TPraos.HashHeader (fromJust (CC.hashFromStringAsHex hex))
+                encoded = jsonToByteString . Shelley.encodePrevHash
+            encoded TPraos.GenesisHash `shouldBe` "\"genesis\""
+            encoded (TPraos.BlockHash hash) `shouldBe` ("\"" <> encodeUtf8 hex <> "\"")
 
     context "SlotLength" $ do
         let matrix =
