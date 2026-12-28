@@ -17,7 +17,7 @@ IntersectMBO releases are numbered separately from CardanoSolutions releases.
 
 | Ogmios        | Cardano-node (mainnet, preview, preprod) |
 | ---           | ---                                      |
-| **`v6.16.0`** | **`11.3.0`** (preprod only)              |
+| **`v6.16.0`** | **`11.3.0`**                             |
 | `v6.15.0`     | `11.2.3`                                 |
 | `v6.14.0.3`   | `11.0.1`                                 |
 | `v6.14.0`     | `10.5.1`                                 |
