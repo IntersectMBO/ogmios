@@ -14,10 +14,12 @@
 ## Compatibility
 
 IntersectMBO releases are numbered separately from CardanoSolutions releases.
+There is no IntersectMBO v7: `v8.0.0` follows `v6.16.0`, and it is not a successor of the CardanoSolutions `v7.0.0`.
 
 | Ogmios        | Cardano-node (mainnet, preview, preprod) |
 | ---           | ---                                      |
-| **`v6.16.0`** | **`11.3.0`**                             |
+| **`v8.0.0`**  | **`12.0.1`**                             |
+| `v6.16.0`     | `11.3.0`                                 |
 | `v6.15.0`     | `11.2.3`                                 |
 | `v6.14.0.3`   | `11.0.1`                                 |
 | `v6.14.0`     | `10.5.1`                                 |
@@ -189,7 +191,7 @@ cloning. The `?submodules=1` query is required so Nix's git fetcher pulls in
 nix build -Lv 'git+https://github.com/IntersectMBO/ogmios.git?submodules=1'
 
 # Specific tag or branch via ?ref=refs/heads/<branch> or ?ref=refs/tags/<tag>
-nix build -Lv 'git+https://github.com/IntersectMBO/ogmios.git?submodules=1&ref=refs/tags/v6.16.0#ogmios-musl'
+nix build -Lv 'git+https://github.com/IntersectMBO/ogmios.git?submodules=1&ref=refs/tags/v8.0.0#ogmios-musl'
 ```
 
 ### Without Nix (`cabal` via `make shell`)
