@@ -1,1 +1,1 @@
-{"jsonrpc":"2.0","method":"evaluateTransaction","result":[{"validator":{"index":4,"purpose":"publish"},"budget":{"memory":5606819659129550105,"cpu":8639841061975824898}}],"id":null}
+{"jsonrpc":"2.0","method":"evaluateTransaction","result":[{"validator":{"index":0,"purpose":"mint"},"subTransaction":{"index":3,"id":"d2dd73db5719996325216c6e0a886d56691b2299faafb4434973bfc5c8ce0fa7"},"budget":{"memory":5606819659129550105,"cpu":8639841061975824898}}],"id":null}
