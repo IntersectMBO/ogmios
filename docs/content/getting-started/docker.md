@@ -26,6 +26,8 @@ Supported NETWORK names:
 - `preview`
 - `preprod`
 
+The `cardano-node-ogmios` images take their configuration from the cardano-node image that they are built on. All its files, genesis files included, are in `/config/cardano-node`.
+
 {{% notice info %}}
 Building images from sources is currently not available. Building is done outside of Docker to produce a binary static executable which is then mounted as an image. Hence, building the docker image assumes that you've built the application to begin with. The [Dockerfile](https://github.com/CardanoSolutions/ogmios/blob/master/Dockerfile) expects a pre-built executable in the folder `server/bin`.<br/><br/>
 Refer to [the next section](/getting-started/building/) for building Ogmios. Then simply run `docker buildx build --target ogmios` to build ogmios' standalone or `docker buildx build` to build the default cardano-node + ogmios image.
@@ -66,6 +68,10 @@ Let's explore a bit the various options:
   | ---         | ---                                                                                                                                                                             |
   | `db`        | Persist the cardano-node's database to avoid re-syncing the chain whenever a new container is run. This is done on every version upgrade and is recommended for most use-cases. Make sure to use different names for different networks as the data aren't compatible between them! |
   | `ipc`       | Bind `/ipc` to get access to the cardano-node's local socket if you use the image in a multi-container stack with an external Haskell client.                                   |
+
+{{% notice info %}}
+cardano-node 12.0.1 is a pre-release. The first start on an existing `/db` of cardano-node 11 replays the chain once, on every network, which takes a long time on mainnet. See the [cardano-node release notes](https://github.com/IntersectMBO/cardano-node/releases/tag/12.0.0).
+{{% /notice %}}
 
 Find more about run options in the docker user documentation.
 
@@ -147,6 +153,12 @@ Once finish, tear the stack down using:
 ```console
 $ docker-compose down
 ```
+
+The compose file needs Docker Compose 1.29 or later. On every start, it first copies the node configuration of the chosen network from the cardano-node image into a volume, which both services read.
+
+{{% notice info %}}
+cardano-node 12.0.1 is a pre-release. The first start on an existing `node-db` volume of cardano-node 11 replays the chain once, on every network, which takes a long time on mainnet.
+{{% /notice %}}
 
 #### Configuration
 

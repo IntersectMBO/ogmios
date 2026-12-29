@@ -13,6 +13,8 @@ math: true
 
 - Ogmios now works with cardano-node 12.0.1, built against ouroboros-consensus 6.1, ouroboros-network 3.0, cardano-ledger (core 1.25, conway 1.25, dijkstra 0.7) and Plutus 1.73. This release needs cardano-node 11.3 or later.
 
+- The `cardano-node-ogmios` images and `docker-compose.yml` now ship with `cardano-node==12.0.1`, a pre-release, on every network, with the configuration of that release. In the images, all configuration files are now in `/config/cardano-node`: `/config/genesis`, `/config/cardano-db-sync` and `/config/cardano-submit-api` are gone. The first start on an existing database replays the chain once, which takes long on mainnet.
+
 #### Fixed
 
 - `queryNetwork/genesisConfiguration` for the Dijkstra era now works with the node configuration of cardano-node 12. Before, it failed with error `code=2004`, saying that `DijkstraGenesisFile` was missing.
