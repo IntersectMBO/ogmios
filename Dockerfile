@@ -3,7 +3,7 @@
 #  License, v. 2.0. If a copy of the MPL was not distributed with this
 #  file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-ARG CARDANO_NODE_IMAGE=ghcr.io/intersectmbo/cardano-node:11.3.0
+ARG CARDANO_NODE_IMAGE=ghcr.io/intersectmbo/cardano-node:12.0.1
 ARG TINI_VERSION=v0.19.0
 
 #                                                                              #
@@ -63,7 +63,8 @@ LABEL name=cardano-node-ogmios
 LABEL description="A Cardano node, side-by-side with its JSON WebSocket bridge."
 
 COPY ./server/bin/ogmios-${TARGETARCH} /bin/ogmios
-COPY ./server/config/network/${NETWORK} /config
+# The node configuration comes from the node image, so the two always match.
+RUN mkdir -p /config && cp -r "/opt/cardano/config/${NETWORK}" /config/cardano-node
 COPY --from=tini /tini /tini
 
 RUN chmod +x /bin/ogmios

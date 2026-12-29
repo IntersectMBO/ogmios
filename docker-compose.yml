@@ -1,8 +1,18 @@
 version: "3.5"
 
 services:
+  # Runs on every start, so that a new node image replaces the old configuration.
+  cardano-node-config:
+    image: &cardano-node-image ghcr.io/intersectmbo/cardano-node:12.0.1
+    entrypoint: ["/bin/sh", "-c", "rm -rf /config/* && cp /opt/cardano/config/${NETWORK:-mainnet}/* /config/"]
+    volumes:
+      - node-config:/config
+
   cardano-node:
-    image: ghcr.io/intersectmbo/cardano-node:11.3.0
+    image: *cardano-node-image
+    depends_on:
+      cardano-node-config:
+        condition: service_completed_successfully
     command: [
       "run",
       "--config", "/config/config.json",
@@ -11,8 +21,7 @@ services:
       "--topology", "/config/topology.json"
     ]
     volumes:
-      - ./server/config/network/${NETWORK:-mainnet}/cardano-node:/config
-      - ./server/config/network/${NETWORK:-mainnet}/genesis:/genesis
+      - node-config:/config:ro
       - node-db:/data
       - node-ipc:/ipc
     restart: on-failure
@@ -24,18 +33,23 @@ services:
 
   ogmios:
     image: ghcr.io/intersectmbo/ogmios:latest
+    depends_on:
+      cardano-node-config:
+        condition: service_completed_successfully
     restart: on-failure
     command: [
       "--host", "0.0.0.0",
       "--node-socket", "/ipc/node.socket",
-      "--node-config", "/config/cardano-node/config.json"
+      "--node-config", "/node-config/config.json"
     ]
     volumes:
-      - ./server/config/network/${NETWORK:-mainnet}:/config
+      # Not /config: Docker could fill the empty volume with this image's old files.
+      - node-config:/node-config:ro
       - node-ipc:/ipc
     ports:
       - ${OGMIOS_PORT:-1337}:1337
 
 volumes:
+  node-config:
   node-db:
   node-ipc:
