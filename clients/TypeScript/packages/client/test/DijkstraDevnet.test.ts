@@ -1,5 +1,11 @@
 // Every connection of these tests checks its answers against the JSON schema.
-import { checkedInteractionContext as dummyInteractionContext, schemaMismatches } from './helpers'
+import {
+  asNumbers,
+  checkedInteractionContext as dummyInteractionContext,
+  fromOgmios,
+  readAsGenesisFile,
+  schemaMismatches
+} from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
 import { genesisConfiguration, governanceProposals, networkTip, protocolParameters } from '../src/LedgerStateQuery'
 import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/MempoolMonitoring'
@@ -24,107 +30,26 @@ const proposalTransactionCbor = process.env.DIJKSTRA_PROPOSAL_TX_CBOR
 const proposalTransactionId = process.env.DIJKSTRA_PROPOSAL_TX_ID
 const subOutputSpendCbor = process.env.DIJKSTRA_SUB_OUTPUT_SPEND_CBOR
 
+// Both transactions decode as Babbage transactions. Their inputs do not exist.
+// The first one has no scripts; the second one has its redeemers in a list.
+const babbageTransactionCbor =
+  '83a4008182582039786f186d94d8dd0b4fcf05d1458b18cd5fd8c6823364612f4a3c11b77e7cc700' +
+  '018282581d60f8a68cd18e59a6ace848155a0e967af64f4d00cf8acee8adc95a6b0d1a05f5e10082' +
+  '581d60f8a68cd18e59a6ace848155a0e967af64f4d00cf8acee8adc95a6b0d1b000000d18635a3cf' +
+  '021a0002a331031878a10081825820eb94e8236e2099357fa499bfbc415968691573f25ec77435b7' +
+  '949f5fdfaa5da05840c8c0c016b714adb318a9495849c8ec647bc9742ef2b4cd03b9bc8694b65a42' +
+  'dbe3a2275ebcfe482c246fc8fbc34aa8dcebf18a4c3836b3ce8473e990d61c1506f6'
+const babbageRedeemerListTransactionCbor =
+  '84A300818258204E9A66B7E310F004893EEF615E11F8AE6C3328CF2BFDB32F6E40063636D42D7C00' +
+  '018182581D70C40F9129C2684046EB02325B96CA2899A6FA6478C1DDE9B5C53206A51A00D59F8002' +
+  '00A10581840000D8799F4D48656C6C6F2C20576F726C6421FF820000F5F6'
+
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
   process.kill(pid, 'SIGSTOP')
   while (!execFileSync('ps', ['-o', 'stat=', '-p', String(pid)]).toString().trim().startsWith('T')) {
     await new Promise(resolve => setTimeout(resolve, 10))
   }
-}
-
-// Each protocol parameter of cardano-cli, and where Ogmios puts it.
-const fromOgmios: { [cliName: string]: (p: ProtocolParameters) => unknown } = {
-  txFeePerByte: p => p.minFeeCoefficient,
-  txFeeFixed: p => p.minFeeConstant.ada.lovelace,
-  minFeeRefScriptCostPerByte: p => p.minFeeReferenceScripts.base,
-  refScriptCostStride: p => p.minFeeReferenceScripts.range,
-  refScriptCostMultiplier: p => p.minFeeReferenceScripts.multiplier,
-  maxBlockBodySize: p => p.maxBlockBodySize.bytes,
-  maxBlockHeaderSize: p => p.maxBlockHeaderSize.bytes,
-  maxTxSize: p => p.maxTransactionSize.bytes,
-  stakeAddressDeposit: p => p.stakeCredentialDeposit.ada.lovelace,
-  stakePoolDeposit: p => p.stakePoolDeposit.ada.lovelace,
-  poolRetireMaxEpoch: p => p.stakePoolRetirementEpochBound,
-  stakePoolTargetNum: p => p.desiredNumberOfStakePools,
-  poolPledgeInfluence: p => p.stakePoolPledgeInfluence,
-  monetaryExpansion: p => p.monetaryExpansion,
-  treasuryCut: p => p.treasuryExpansion,
-  minPoolCost: p => p.minStakePoolCost.ada.lovelace,
-  utxoCostPerByte: p => p.minUtxoDepositCoefficient,
-  costModels: p => Object.fromEntries(
-    Object.entries(p.plutusCostModels).map(([language, model]) => [language.replace('plutus:v', 'PlutusV'), model])
-  ),
-  executionUnitPrices: p => ({ priceMemory: p.scriptExecutionPrices.memory, priceSteps: p.scriptExecutionPrices.cpu }),
-  maxTxExecutionUnits: p => ({ memory: p.maxExecutionUnitsPerTransaction.memory, steps: p.maxExecutionUnitsPerTransaction.cpu }),
-  maxBlockExecutionUnits: p => ({ memory: p.maxExecutionUnitsPerBlock.memory, steps: p.maxExecutionUnitsPerBlock.cpu }),
-  maxValueSize: p => p.maxValueSize.bytes,
-  collateralPercentage: p => p.collateralPercentage,
-  maxCollateralInputs: p => p.maxCollateralInputs,
-  protocolVersion: p => p.version,
-  poolVotingThresholds: p => ({
-    motionNoConfidence: p.stakePoolVotingThresholds.noConfidence,
-    committeeNormal: p.stakePoolVotingThresholds.constitutionalCommittee.default,
-    committeeNoConfidence: p.stakePoolVotingThresholds.constitutionalCommittee.stateOfNoConfidence,
-    hardForkInitiation: p.stakePoolVotingThresholds.hardForkInitiation,
-    ppSecurityGroup: p.stakePoolVotingThresholds.protocolParametersUpdate.security
-  }),
-  dRepVotingThresholds: p => ({
-    motionNoConfidence: p.delegateRepresentativeVotingThresholds.noConfidence,
-    committeeNormal: p.delegateRepresentativeVotingThresholds.constitutionalCommittee.default,
-    committeeNoConfidence: p.delegateRepresentativeVotingThresholds.constitutionalCommittee.stateOfNoConfidence,
-    updateToConstitution: p.delegateRepresentativeVotingThresholds.constitution,
-    hardForkInitiation: p.delegateRepresentativeVotingThresholds.hardForkInitiation,
-    ppNetworkGroup: p.delegateRepresentativeVotingThresholds.protocolParametersUpdate.network,
-    ppEconomicGroup: p.delegateRepresentativeVotingThresholds.protocolParametersUpdate.economic,
-    ppTechnicalGroup: p.delegateRepresentativeVotingThresholds.protocolParametersUpdate.technical,
-    ppGovGroup: p.delegateRepresentativeVotingThresholds.protocolParametersUpdate.governance,
-    treasuryWithdrawal: p.delegateRepresentativeVotingThresholds.treasuryWithdrawals
-  }),
-  committeeMinSize: p => p.constitutionalCommitteeMinSize,
-  committeeMaxTermLength: p => p.constitutionalCommitteeMaxTermLength,
-  govActionLifetime: p => p.governanceActionLifetime,
-  govActionDeposit: p => p.governanceActionDeposit.ada.lovelace,
-  dRepDeposit: p => p.delegateRepresentativeDeposit.ada.lovelace,
-  dRepActivity: p => p.delegateRepresentativeMaxIdleTime,
-  maxRefScriptSizePerBlock: p => p.maxReferenceScriptsSizePerBlock.bytes,
-  maxRefScriptSizePerTx: p => p.maxReferenceScriptsSizePerTransaction.bytes,
-  maxPledgeLeverage: p => p.maxStakePoolPledgeLeverage,
-  minPoolMargin: p => p.minStakePoolMargin,
-  leiosAnnouncementPeriodLength: p => p.leiosAnnouncementPeriodLength.milliseconds,
-  leiosVotePeriodLength: p => p.leiosVotePeriodLength.milliseconds,
-  leiosDiffusionPeriodLength: p => p.leiosDiffusionPeriodLength.milliseconds,
-  leiosCommitteeSize: p => p.leiosCommitteeSize,
-  leiosQuorumStakeThreshold: p => p.leiosQuorumStakeThreshold,
-  maxEndorserBlockReferencesSize: p => p.maxEndorserBlockReferencesSize.bytes,
-  maxEndorserBlockTxsSize: p => p.maxEndorserBlockTransactionsSize.bytes,
-  maxEndorserBlockExecutionUnits: p => ({ memory: p.maxExecutionUnitsPerEndorserBlock.memory, steps: p.maxExecutionUnitsPerEndorserBlock.cpu }),
-  maxRefScriptSizePerEndorserBlock: p => p.maxReferenceScriptsSizePerEndorserBlock.bytes,
-  perasMinCandidateBlockAge: p => p.perasMinCandidateBlockAge,
-  perasHealingFactor: p => p.perasHealingFactor,
-  perasCertBoost: p => p.perasCertificateBoost,
-  perasTargetCommitteeSize: p => p.perasTargetCommitteeSize,
-  perasBootstrapRound: p => p.perasBootstrapRound,
-  perasQuorumThresholdSafetyMargin: p => p.perasQuorumThresholdSafetyMargin,
-  refInputsCostPerMultiAssetByte: p => p.referenceInputsCostPerMultiAssetByte,
-  refInputsCostPerDatumByte: p => p.referenceInputsCostPerDatumByte
-}
-
-// cardano-cli writes plain numbers. Ogmios writes ratios such as "3/4", and the client may give big integers.
-const asNumbers = (value: unknown): unknown => {
-  if (typeof value === 'bigint') {
-    return Number(value)
-  }
-  if (typeof value === 'string' && /^-?\d+\/\d+$/.test(value)) {
-    const [numerator, denominator] = value.split('/')
-    return Number(numerator) / Number(denominator)
-  }
-  if (Array.isArray(value)) {
-    return value.map(asNumbers)
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asNumbers(item)]))
-  }
-  return value
 }
 
 const describeOnDevnet = transactionId === undefined ? describe.skip : describe
@@ -306,12 +231,7 @@ describeOnDevnet('Dijkstra devnet', () => {
     const context = await dummyInteractionContext()
     try {
       const genesis = await genesisConfiguration(context, 'dijkstra')
-      // The genesis file uses the names of cardano-cli, and Ogmios gives the same fields as in the protocol parameters.
-      const parameters = genesis.updatableParameters as unknown as ProtocolParameters
-      const read = Object.fromEntries(Object.keys(fromFile).map(name => [
-        name,
-        name === 'plutusV4CostModel' ? parameters.plutusCostModels['plutus:v4'] : fromOgmios[name](parameters)
-      ]))
+      const read = readAsGenesisFile(genesis, fromFile)
       expect(asNumbers(read)).toEqual(asNumbers(fromFile))
     } finally {
       context.socket.close()
@@ -341,6 +261,31 @@ describeOnDevnet('Dijkstra devnet', () => {
       expect(asNumbers(read)).toEqual(asNumbers({ ...fromFile, costModels }))
       // Ogmios gives the deposit per byte, and the genesis file per word of 8 bytes.
       expect(asNumbers(parameters.minUtxoDepositCoefficient)).toBe(Math.floor(lovelacePerUTxOWord / 8))
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  // The mempool is empty by now. A Dijkstra transaction in it would upgrade the
+  // UTxO of the request before the transaction, and take another path.
+  it('evaluates a Babbage transaction', async () => {
+    const context = await dummyInteractionContext()
+    try {
+      await expect(evaluateTransaction(context, babbageTransactionCbor)).resolves.toEqual([])
+      await expect(networkTip(context)).resolves.toBeDefined()
+    } finally {
+      context.socket.close()
+    }
+  })
+
+  it('fails to upgrade a Babbage transaction with a list of redeemers, and keeps the connection open', async () => {
+    const context = await dummyInteractionContext()
+    try {
+      await expect(evaluateTransaction(context, babbageRedeemerListTransactionCbor)).rejects.toMatchObject({
+        code: 3004,
+        data: { reason: expect.stringContaining('List encoding of redeemers not supported') }
+      })
+      await expect(networkTip(context)).resolves.toBeDefined()
     } finally {
       context.socket.close()
     }

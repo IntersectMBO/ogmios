@@ -151,6 +151,17 @@ spec = parallel $ do
         let configuration = ("Configuration" .=) . Json.object
         let protocol = ("Protocol" .=) . Json.object
         let shelley = ("ShelleyGenesisFile" .=) . Json.String
+        let lookupDijkstra = lookupNodeConfig "DijkstraGenesisFile"
+        let testing = ("Testing" .=) . Json.object
+        let dijkstra = ("DijkstraGenesisFile" .=) . Json.String
+        -- Shaped like the configuration of cardano-node 12.0.1.
+        let version5 protocolSettings testingSettings = Json.object
+                [ "Version" .= (5 :: Int)
+                , configuration
+                    [ protocol (("ConwayGenesisFile" .= Json.String "conway-genesis.json") : protocolSettings)
+                    , testing (("TestDijkstraHardForkAtEpoch" .= (0 :: Int)) : testingSettings)
+                    ]
+                ]
 
         specify "at the top level" $
             lookupShelley (Json.object [shelley "top"])
@@ -160,14 +171,20 @@ spec = parallel $ do
             lookupShelley (Json.object [configuration [protocol [shelley "protocol"]]])
                 `shouldBe` Just "protocol"
 
-        specify "the Dijkstra genesis in the Testing section" $
-            lookupNodeConfig "DijkstraGenesisFile"
-                (Json.object [configuration ["Testing" .= Json.object ["DijkstraGenesisFile" .= Json.String "testing"]]])
+        specify "the Dijkstra genesis in the Protocol section (cardano-node 12)" $
+            lookupDijkstra (version5 [dijkstra "protocol"] [])
+                `shouldBe` Just "protocol"
+
+        specify "the Dijkstra genesis in the Testing section (cardano-node 11)" $
+            lookupDijkstra (Json.object [configuration [testing [dijkstra "testing"]]])
                 `shouldBe` Just "testing"
 
-        specify "the Dijkstra genesis not in the Protocol section" $
-            lookupNodeConfig "DijkstraGenesisFile"
-                (Json.object [configuration [protocol ["DijkstraGenesisFile" .= Json.String "protocol"]]])
+        specify "the Dijkstra genesis, the Protocol section wins" $
+            lookupDijkstra (version5 [dijkstra "protocol"] [dijkstra "testing"])
+                `shouldBe` Just "protocol"
+
+        specify "no Dijkstra genesis in any section" $
+            lookupDijkstra (version5 [] [])
                 `shouldBe` Nothing
 
         specify "not in the Testing section" $

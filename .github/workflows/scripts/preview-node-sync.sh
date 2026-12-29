@@ -21,6 +21,10 @@ if [[ ! "$SYNC_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
 fi
 sync_deadline=$((SECONDS + SYNC_TIMEOUT_SECONDS))
 
+# First slot of the Dijkstra era on preview (epoch 1525).
+DIJKSTRA_START_SLOT=131760000
+SNAPSHOT_TIMEOUT_SECONDS="${SNAPSHOT_TIMEOUT_SECONDS:-5400}"
+
 docker run -d --name cardano-node \
   -v "$RUNNER_TEMP/db-preview:/db" \
   -v "$RUNNER_TEMP/ipc:/ipc" \
@@ -43,16 +47,11 @@ check_running() {
   fi
 }
 
+# The socket opens only after the ledger replay, which can start from genesis.
 echo "Waiting for node socket..."
-deadline=$((SECONDS + 900))
 while [ ! -S "$RUNNER_TEMP/ipc/node.socket" ]; do
   check_running
   check_deadline
-  if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "::error::Timed out waiting for node socket." >&2
-    docker logs --tail 100 cardano-node >&2 || true
-    exit 1
-  fi
   sleep 5
 done
 
@@ -88,3 +87,36 @@ while true; do
   fi
   sleep 30
 done
+
+# A partial sync need not reach the Dijkstra era.
+if jq -en --argjson level "$SYNC_LEVEL" '$level < 1' >/dev/null; then
+  exit 0
+fi
+
+# The node writes `meta` last, so a snapshot without it is incomplete.
+dijkstra_snapshot() {
+  local meta slot
+  for meta in "$RUNNER_TEMP"/db-preview/ledger/*/meta; do
+    [ -f "$meta" ] || continue
+    slot=$(basename "$(dirname "$meta")")
+    slot="${slot%%_*}"
+    if [[ "$slot" =~ ^[0-9]+$ ]] && [ "$slot" -ge "$DIJKSTRA_START_SLOT" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+echo "Waiting for a ledger snapshot from the Dijkstra era..."
+deadline=$((SECONDS + SNAPSHOT_TIMEOUT_SECONDS))
+until dijkstra_snapshot; do
+  check_running
+  check_deadline
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "::error::No ledger snapshot at or after slot $DIJKSTRA_START_SLOT; the saved database would replay on every run." >&2
+    docker logs --tail 100 cardano-node >&2 || true
+    exit 1
+  fi
+  sleep 30
+done
+ls "$RUNNER_TEMP/db-preview/ledger"

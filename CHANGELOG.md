@@ -7,6 +7,18 @@ pre: "<b>6. </b>"
 math: true
 ---
 
+### [Unreleased]
+
+#### Changed
+
+- Ogmios now works with cardano-node 12.0.1, built against ouroboros-consensus 6.1, ouroboros-network 3.0, cardano-ledger (core 1.25, conway 1.25, dijkstra 0.7) and Plutus 1.73. This release needs cardano-node 11.3 or later.
+
+#### Fixed
+
+- `queryNetwork/genesisConfiguration` for the Dijkstra era now works with the node configuration of cardano-node 12. Before, it failed with error `code=2004`, saying that `DijkstraGenesisFile` was missing.
+
+- `evaluateTransaction` no longer drops the connection (close code 1006) when the transaction or `additionalUtxo` cannot be brought to the era of the network. A Babbage-format transaction on a Dijkstra network is now upgraded and evaluated; if it cannot be upgraded (for example, because its redeemers are a list), or if the request needs a later era than the network's, the answer is the error `code=3004`.
+
 ### [6.16.0] - 2026-12-28
 
 #### Added

@@ -1,5 +1,10 @@
 // Every connection of these tests checks its answers against the JSON schema.
-import { checkedInteractionContext as dummyInteractionContext, schemaMismatches } from './helpers'
+import {
+  asNumbers,
+  checkedInteractionContext as dummyInteractionContext,
+  readAsGenesisFile,
+  schemaMismatches
+} from './helpers'
 import { createChainSynchronizationClient } from '../src/ChainSynchronization'
 import { InteractionContext, Method } from '../src/Connection'
 import { createLedgerStateQueryClient, genesisConfiguration } from '../src/LedgerStateQuery'
@@ -7,7 +12,7 @@ import { createMempoolMonitoringClient, MempoolMonitoringClient } from '../src/M
 import { evaluateTransaction, EvaluationResult, submitTransaction } from '../src/TransactionSubmission'
 import { MempoolSizeAndCapacity, Transaction } from '@cardano-ogmios/schema'
 import { execFileSync } from 'child_process'
-import { statSync } from 'fs'
+import { readFileSync, statSync } from 'fs'
 import { inspect } from 'util'
 
 // Set by scripts/conway-devnet-test.sh. Without CONWAY_TX_ID, these tests are skipped.
@@ -18,6 +23,7 @@ const dumpFile = process.env.CONWAY_DUMP_FILE
 const unregisteredDRep = process.env.CONWAY_UNREGISTERED_DREP
 const unregisteredDRepTransactionCbor = process.env.CONWAY_UNREGISTERED_DREP_TX_CBOR
 const wrongTreasuryTransactionCbor = process.env.CONWAY_WRONG_TREASURY_TX_CBOR
+const dijkstraGenesisFile = process.env.CONWAY_DIJKSTRA_GENESIS
 
 // Pause a process with SIGSTOP, and wait until it is stopped.
 const pause = async (pid: number) => {
@@ -251,10 +257,15 @@ describeOnDevnet('Conway devnet', () => {
     })
   })
 
-  it('answers the Dijkstra genesis configuration with error 2004, since the devnet has no Dijkstra genesis file', async () => {
+  it('reads the same Dijkstra genesis configuration as the genesis file', async () => {
+    if (dijkstraGenesisFile === undefined) {
+      throw new Error('CONWAY_DIJKSTRA_GENESIS is not set: run this test through scripts/conway-devnet-test.sh')
+    }
+    const fromFile = JSON.parse(readFileSync(dijkstraGenesisFile, 'utf8'))
     const context = await dummyInteractionContext()
     try {
-      await expect(genesisConfiguration(context, 'dijkstra')).rejects.toMatchObject({ code: 2004 })
+      const genesis = await genesisConfiguration(context, 'dijkstra')
+      expect(asNumbers(readAsGenesisFile(genesis, fromFile))).toEqual(asNumbers(fromFile))
     } finally {
       context.socket.close()
     }
