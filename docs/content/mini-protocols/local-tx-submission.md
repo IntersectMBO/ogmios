@@ -106,6 +106,54 @@ See the [full API reference](/api/modules/_cardano_ogmios_client.TxSubmission.ev
 If you're using typed Plutus validators (if you don't know what that is, then it is most likely what you're using), keep in mind that **adding or removing elements** to and off your transaction **will change its execution cost**. Indeed, the creation of the script context passed down to on-chain validators is done as part of the on-chain validator execution. Thus, **larger contexts require more execution units!** <br/><br/> This is the case for instance when you add a change output to a transaction or, a script integrity hash. A generally good way to approach this problem is to either: <br/><br/>**1.** make sure that the transaction you evaluate is as close as possible to the final transaction; that is, create dummy change outputs and script integrity hash before evaluating and fill-in their actual value once evaluated;<br/>**2.** keep some safe margin from the evaluated execution units; Execution units are relatively cheap on Cardano so, an extra 5 or 10% isn't much and saves you in most cases a lot of hassle to cope with small differences.
 {{% /notice %}}
 
+### Sub-transactions
+
+From the Dijkstra era, a transaction can carry sub-transactions.
+Ogmios evaluates their scripts too, and names the sub-transaction of each such script in the field `subTransaction`, both in results and in script failures.
+The field is absent for scripts of the top-level transaction.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "evaluateTransaction",
+  "result": [
+    {
+      "validator": { "purpose": "spend", "index": 0 },
+      "budget": { "memory": 1000, "cpu": 200000 }
+    },
+    {
+      "validator": { "purpose": "spend", "index": 0 },
+      "subTransaction": { "index": 1, "id": "<transaction id>" },
+      "budget": { "memory": 2000, "cpu": 400000 }
+    }
+  ]
+}
+```
+
+`subTransaction.index` is the 0-based position of the sub-transaction in the transaction's list of sub-transactions, and `validator` points into that sub-transaction.
+`subTransaction.id` is its id as you submitted it for evaluation.
+The id changes when the body of the sub-transaction changes, for example when you update its script integrity hash after you fill in the budgets, so rely on `index` to match results.
+
+Evaluate before you sign, because a sub-transaction commits to its budgets through its script integrity hash.
+
+#### Guard scripts of the top-level transaction
+
+Guard scripts of the top-level transaction can see the ids of the sub-transactions.
+A guard script that expects the final ids fails while the sub-transactions still have their old ids, and one failed script is enough to get an error without any budgets.
+To avoid this, evaluate in two passes:
+
+1. Leave out the redeemers of the guard scripts, evaluate, and keep only the budgets of the sub-transactions. If there is no other top-level redeemer, leave out the whole redeemers field, because an empty one is rejected.
+2. Fill in these budgets and update the script integrity hash of each sub-transaction. The sub-transactions now have their final ids.
+3. Add the redeemers of the guard scripts, evaluate again, and take the budgets of the top-level scripts from this result.
+
+Ogmios evaluates only the redeemers that are in the transaction, and it does not warn about a script without a redeemer.
+
+{{% notice warning %}}
+Every script is evaluated against the full transaction limit (`maxExecutionUnitsPerTransaction`).
+The ledger, however, applies this limit to the sum of all budgets in the whole transaction, sub-transactions included.
+So each budget can be fine and the total still too high.
+{{% /notice %}}
+
 ### Additional UTXO Set
 
 In order to construct the validator script context, Ogmios needs to resolve transaction inputs from the Cardano blockchain. In case where a submitted transaction refers to non-existing inputs, the evaluation will fail with an [UnknownInputs](/api/modules/_cardano_ogmios_client.TxSubmission.evaluationErrors.html#UnknownInputs) error. This can be an obstacle during development or, in scenarios where transactions are being prepared ahead of UTXO.

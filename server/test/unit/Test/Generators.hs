@@ -210,6 +210,7 @@ import qualified Cardano.Ledger.Core as Ledger
 import qualified Cardano.Ledger.DRep as Ledger
 import qualified Cardano.Ledger.Dijkstra.Rules as Di
 import qualified Cardano.Ledger.Dijkstra.TxBody as Di
+import qualified Cardano.Ledger.Dijkstra.TxInfo as Di
 import qualified Cardano.Ledger.State as Ledger
 
 import qualified Cardano.Ledger.Api.State.Query as Ledger
@@ -469,7 +470,8 @@ genEvaluateTransactionResponse = frequency
 genEvaluateTransactionError :: Gen EvaluateTransactionError
 genEvaluateTransactionError = frequency
     [ (10, ScriptExecutionFailures . fromList <$> (do
-        failures <- listOf1 (listOf1 genScriptFailure)
+        -- NOTE: Only one failure of a list is encoded, and most others hide a 'ContextError'.
+        failures <- listOf1 (oneof [pure <$> genScriptFailure, listOf1 genScriptFailure])
         ptrs <- vector (length failures)
         pure (zip ptrs failures)
       ))
@@ -514,6 +516,9 @@ genScriptFailure = oneof
     , inBabbageEra $ MissingScript <$> arbitrary <*> arbitrary
     , inConwayEra $ MissingScript <$> arbitrary <*> arbitrary
 
+    , inContext <$> genContextError
+    , inDijkstraEra $ ContextError <$> (Di.UnsupportedScriptInSubTx <$> arbitrary <*> arbitrary)
+
     -- TODO: Also cover ValidationFailedV1 & ValidationFailedV2.
     -- This requires to also generate arbitrary instances for plutus' 'EvaluationError'
     -- which do not exists :'( ...
@@ -533,6 +538,15 @@ genScriptFailure = oneof
         :: Gen (TransactionScriptFailure ConwayEra)
         -> Gen TransactionScriptFailureInAnyEra
     inConwayEra = fmap (TransactionScriptFailureInAnyEra . (ShelleyBasedEraConway,))
+
+    inDijkstraEra
+        :: Gen (TransactionScriptFailure DijkstraEra)
+        -> Gen TransactionScriptFailureInAnyEra
+    inDijkstraEra = fmap (TransactionScriptFailureInAnyEra . (ShelleyBasedEraDijkstra,))
+
+    inContext :: ContextErrorInAnyEra -> TransactionScriptFailureInAnyEra
+    inContext (ContextErrorInAnyEra (era, err)) =
+        TransactionScriptFailureInAnyEra (era, ContextError err)
 
 genAcquireFailure :: Gen AcquireFailure
 genAcquireFailure = elements

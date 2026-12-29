@@ -12,7 +12,7 @@ import Cardano.Ledger.TxIn
     )
 import Ogmios.Data.Ledger
     ( ContextErrorInAnyEra
-    , ScriptPurposeIndexInAnyEra
+    , ScriptPurposeIndexInBatch
     )
 
 import qualified Cardano.Ledger.Api as Ledger
@@ -20,7 +20,7 @@ import qualified Text.Show
 
 
 data EvaluateTransactionError
-    = ScriptExecutionFailures (Map ScriptPurposeIndexInAnyEra [TransactionScriptFailureInAnyEra])
+    = ScriptExecutionFailures (Map ScriptPurposeIndexInBatch [TransactionScriptFailureInAnyEra])
     | IncompatibleEra Text
     | UnsupportedEra Text
     | OverlappingAdditionalUtxo (Set TxIn)

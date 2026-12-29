@@ -34,23 +34,17 @@ module Ogmios.App.Protocol.TxSubmission (
     TraceTxSubmission (..),
     -- Internal
     SomeEvaluationInAnyEra (..),
+    inputsInAnyEra,
     newEvaluateTransactionResponse,
 ) where
 
 import Ogmios.Prelude
 
-import Cardano.Ledger.Alonzo.TxBody (
-    AlonzoEraTxBody (..),
- )
-import Cardano.Ledger.Babbage.TxBody (
-    BabbageEraTxBody (..),
- )
 import Cardano.Ledger.BaseTypes (
     SlotNo (..),
  )
 import Cardano.Ledger.Core (
     EraTx (..),
-    EraTxBody (..),
     TopTx,
     eraName,
  )
@@ -645,21 +639,14 @@ data SomeEvaluationInAnyEra where
         SomeEvaluationInAnyEra
 
 {- | Return all unspent transaction outputs needed for evaluation. This includes
-standard inputs, but also reference ones and collaterals.
+standard inputs, but also reference ones and collaterals, and the inputs of
+sub-transactions.
 -}
 inputsInAnyEra ::
     SomeEvaluationInAnyEra ->
     Set TxIn
 inputsInAnyEra (SomeEvaluationInAnyEra _ tx) =
-    tx
-        ^. bodyTxL
-        . inputsTxBodyL
-        <> tx
-        ^. bodyTxL
-        . collateralInputsTxBodyL
-        <> tx
-        ^. bodyTxL
-        . referenceInputsTxBodyL
+    tx ^. bodyTxL . allInputsTxBodyF
 
 newEvaluateTransactionResponse ::
     forall era result.

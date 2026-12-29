@@ -134,8 +134,8 @@ import Ogmios.Data.Json
     , encodeTip
     , jsonToByteString
     )
-import Ogmios.Data.Json.Ledger.PredicateFailure
-    ( encodeScriptPurposeIndexInAnyEra
+import Ogmios.Data.Json.Ledger.ScriptFailure
+    ( encodeScriptPurposeIndexInBatch
     )
 import Ogmios.Data.Json.Orphans
     ()
@@ -237,7 +237,7 @@ newWebSocketApp tr unliftIO = do
             , mkTxSubmissionCodecs
                 opts
                 encodeGenTxId
-                encodeScriptPurposeIndexInAnyEra
+                encodeScriptPurposeIndexInBatch
                 encodeExUnits
                 encodeEvaluationError
                 encodeSubmitTransactionError

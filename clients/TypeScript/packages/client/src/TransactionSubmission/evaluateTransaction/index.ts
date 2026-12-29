@@ -7,6 +7,7 @@ import {
   EvaluateTransactionSuccess,
   ExecutionUnits,
   RedeemerPointer,
+  SubTransactionReference,
   Utxo
 } from '@cardano-ogmios/schema'
 
@@ -27,6 +28,8 @@ type Success = EvaluateTransactionSuccess
  */
 export type EvaluationResult = {
   validator: RedeemerPointer;
+  /** Absent for scripts of the top-level transaction. */
+  subTransaction?: SubTransactionReference;
   budget: ExecutionUnits;
 }
 

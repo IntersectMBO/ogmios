@@ -428,12 +428,14 @@
             }
           , "result":
             { "type": "array"
+            , "description": "Execution units of each script. 'subTransaction' names the sub-transaction of a script, and is absent for scripts of the top-level transaction."
             , "items":
               { "type": "object"
               , "additionalProperties": false
               , "required": [ "validator", "budget" ]
               , "properties":
                 { "validator": { "$ref": "cardano.json#/definitions/RedeemerPointer" }
+                , "subTransaction": { "$ref": "cardano.json#/definitions/SubTransactionReference" }
                 , "budget": { "$ref": "cardano.json#/definitions/ExecutionUnits" }
                 }
               }
@@ -2732,24 +2734,7 @@
             }
           }
         }
-      , { "title": "EvaluateTransactionFailure<CannotCreateEvaluationContext>"
-        , "description": "The transaction is malformed, is missing information, or cannot be upgraded to the era of the network; making evaluation impossible."
-        , "type": "object"
-        , "required": [ "code", "message", "data" ]
-        , "additionalProperties": false
-        , "properties":
-          { "code": { "type": "integer", "enum": [ 3004 ] }
-          , "message": { "type": "string" }
-          , "data":
-            { "type": "object"
-            , "additionalProperties": false
-            , "required": [ "reason" ]
-            , "properties":
-              { "reason": { "type": "string" }
-              }
-            }
-          }
-        }
+      , { "$ref": "ogmios.json#/definitions/EvaluateTransactionFailure<CannotCreateEvaluationContext>" }
       , { "title": "EvaluateTransactionFailure<ScriptExecutionFailure>"
         , "description": "One or more script execution terminated with an error."
         , "type": "object"
@@ -2760,12 +2745,14 @@
           , "message": { "type": "string" }
           , "data":
             { "type": "array"
+            , "description": "Failures of each script. 'subTransaction' names the sub-transaction of a script, and is absent for scripts of the top-level transaction."
             , "items":
               { "type": "object"
               , "additionalProperties": false
               , "required": [ "validator", "error" ]
               , "properties":
                 { "validator": { "$ref": "cardano.json#/definitions/RedeemerPointer" }
+                , "subTransaction": { "$ref": "cardano.json#/definitions/SubTransactionReference" }
                 , "error": { "$ref": "ogmios.json#/definitions/ScriptExecutionFailure" }
                 }
               }
@@ -3084,6 +3071,7 @@
       , { "$ref": "ogmios.json#/definitions/SubmitTransactionFailure<UnknownOutputReference>" }
       , { "$ref": "ogmios.json#/definitions/SubmitTransactionFailure<MissingCostModels>" }
       , { "$ref": "ogmios.json#/definitions/SubmitTransactionFailure<ExecutionBudgetOutOfBounds>" }
+      , { "$ref": "ogmios.json#/definitions/EvaluateTransactionFailure<CannotCreateEvaluationContext>" }
       ]
     }
 
@@ -4877,6 +4865,26 @@
           { "budgetUsed":
             { "$ref": "cardano.json#/definitions/ExecutionUnits"
             }
+          }
+        }
+      }
+    }
+
+  , "EvaluateTransactionFailure<CannotCreateEvaluationContext>":
+    { "title": "EvaluateTransactionFailure<CannotCreateEvaluationContext>"
+    , "description": "The transaction is malformed, is missing information, or cannot be upgraded to the era of the network; making evaluation impossible."
+    , "type": "object"
+    , "required": [ "code", "message", "data" ]
+    , "additionalProperties": false
+    , "properties":
+      { "code": { "type": "integer", "enum": [ 3004 ] }
+      , "message": { "type": "string" }
+      , "data":
+        { "type": "object"
+        , "additionalProperties": false
+        , "required": [ "reason" ]
+        , "properties":
+          { "reason": { "type": "string" }
           }
         }
       }
