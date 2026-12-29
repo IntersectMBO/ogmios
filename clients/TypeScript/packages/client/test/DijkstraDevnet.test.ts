@@ -29,6 +29,15 @@ const plutusBudget = process.env.DIJKSTRA_PLUTUS_BUDGET
 const proposalTransactionCbor = process.env.DIJKSTRA_PROPOSAL_TX_CBOR
 const proposalTransactionId = process.env.DIJKSTRA_PROPOSAL_TX_ID
 const subOutputSpendCbor = process.env.DIJKSTRA_SUB_OUTPUT_SPEND_CBOR
+const subScriptCbor = process.env.DIJKSTRA_SUB_SCRIPT_TX_CBOR
+const subScriptId = process.env.DIJKSTRA_SUB_SCRIPT_TX_ID
+const subScriptSubTxIds = process.env.DIJKSTRA_SUB_SCRIPT_SUB_TX_IDS
+const subScriptBudget = process.env.DIJKSTRA_SUB_SCRIPT_BUDGET
+const bothScriptsCbor = process.env.DIJKSTRA_BOTH_SCRIPTS_TX_CBOR
+const bothScriptsId = process.env.DIJKSTRA_BOTH_SCRIPTS_TX_ID
+const bothScriptsSubTxId = process.env.DIJKSTRA_BOTH_SCRIPTS_SUB_TX_ID
+const bothScriptsBudget = process.env.DIJKSTRA_BOTH_SCRIPTS_BUDGET
+const bothScriptsSubBudget = process.env.DIJKSTRA_BOTH_SCRIPTS_SUB_BUDGET
 
 // Both transactions decode as Babbage transactions. Their inputs do not exist.
 // The first one has no scripts; the second one has its redeemers in a list.
@@ -49,6 +58,52 @@ const pause = async (pid: number) => {
   process.kill(pid, 'SIGSTOP')
   while (!execFileSync('ps', ['-o', 'stat=', '-p', String(pid)]).toString().trim().startsWith('T')) {
     await new Promise(resolve => setTimeout(resolve, 10))
+  }
+}
+
+// Read the blocks from the start of the chain until one has this transaction.
+const transactionInBlock = async (id: string): Promise<Transaction> => {
+  const context = await dummyInteractionContext()
+  let found : (tx: Transaction) => void
+  const transaction = new Promise<Transaction>(resolve => { found = resolve })
+  const client = await createChainSynchronizationClient(context, {
+    rollBackward: async (_response, nextBlock) => {
+      nextBlock()
+    },
+    rollForward: async ({ block }, nextBlock) => {
+      const tx = block.type === 'praos'
+        ? block.transactions?.find(tx => tx.id === id)
+        : undefined
+      if (tx !== undefined) {
+        found(tx)
+      } else {
+        nextBlock()
+      }
+    }
+  })
+  await client.resume(['origin'], 1)
+  try {
+    return await transaction
+  } finally {
+    await client.shutdown()
+  }
+}
+
+// The errors of the client have an empty stack, which Jest shows as an empty message.
+const rethrow = (error: unknown): never => {
+  throw new Error(`Evaluating or submitting the transaction failed: ${inspect(error, { depth: null })}`)
+}
+
+// Evaluate a transaction, check the result, and only then submit it.
+const evaluateAndSubmit = async (cbor: string, expected: object[]): Promise<string> => {
+  const context = await dummyInteractionContext()
+  try {
+    const evaluation = await evaluateTransaction(context, cbor).catch(rethrow)
+    expect(evaluation).toHaveLength(expected.length)
+    expect(evaluation).toEqual(expect.arrayContaining(expected))
+    return await submitTransaction(context, cbor).catch(rethrow)
+  } finally {
+    context.socket.close()
   }
 }
 
@@ -168,33 +223,10 @@ describeOnDevnet('Dijkstra devnet', () => {
     // Jest 26 runs the tests even when beforeAll fails. Without a submitted
     // transaction, the blocks would be read until the test times out.
     expect(submittedId).toBeDefined()
-    const context = await dummyInteractionContext()
-    let found : (tx: Transaction) => void
-    const transaction = new Promise<Transaction>(resolve => { found = resolve })
-    const client = await createChainSynchronizationClient(context, {
-      rollBackward: async (_response, nextBlock) => {
-        nextBlock()
-      },
-      rollForward: async ({ block }, nextBlock) => {
-        const tx = block.type === 'praos'
-          ? block.transactions?.find(tx => tx.id === transactionId)
-          : undefined
-        if (tx !== undefined) {
-          found(tx)
-        } else {
-          nextBlock()
-        }
-      }
-    })
-    await client.resume(['origin'], 1)
-    try {
-      const tx = await transaction
+    const tx = await transactionInBlock(transactionId as string)
 
-      expect(tx.id).toBe(transactionId)
-      expect(tx.subTransactions?.map(subTx => subTx.id)).toEqual([subTransactionId])
-    } finally {
-      await client.shutdown()
-    }
+    expect(tx.id).toBe(transactionId)
+    expect(tx.subTransactions?.map(subTx => subTx.id)).toEqual([subTransactionId])
   })
 
   it('reads the protocol parameters', async () => {
@@ -339,6 +371,51 @@ describeOnDevnet('Dijkstra devnet', () => {
     const proposal = expect.objectContaining({ proposal: reference, action: { type: 'information' } })
     expect(byReference).toEqual([proposal])
     expect(all).toEqual(expect.arrayContaining([proposal]))
+  })
+
+  it('evaluates the script of a sub-transaction, and submits it with that budget', async () => {
+    if (subScriptCbor === undefined || subScriptId === undefined || subScriptSubTxIds === undefined || subScriptBudget === undefined) {
+      throw new Error('DIJKSTRA_SUB_SCRIPT_* are not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    const [keySubTxId, scriptSubTxId] = subScriptSubTxIds.split(' ')
+
+    const submitted = await evaluateAndSubmit(subScriptCbor, [{
+      validator: { purpose: 'spend', index: 0 },
+      subTransaction: { index: 1, id: scriptSubTxId },
+      budget: JSON.parse(subScriptBudget)
+    }])
+
+    expect(submitted).toBe(subScriptId)
+    const tx = await transactionInBlock(subScriptId)
+    expect(tx.subTransactions?.map(subTx => subTx.id)).toEqual([keySubTxId, scriptSubTxId])
+  })
+
+  it('evaluates the scripts of both levels, and submits them with those budgets', async () => {
+    if (bothScriptsCbor === undefined || bothScriptsId === undefined || bothScriptsSubTxId === undefined ||
+        bothScriptsBudget === undefined || bothScriptsSubBudget === undefined ||
+        subScriptBudget === undefined || plutusBudget === undefined) {
+      throw new Error('DIJKSTRA_BOTH_SCRIPTS_* are not set: run this test through scripts/dijkstra-devnet-test.sh')
+    }
+    const budget = JSON.parse(bothScriptsBudget)
+    const subBudget = JSON.parse(bothScriptsSubBudget)
+
+    const submitted = await evaluateAndSubmit(bothScriptsCbor, [{
+      validator: { purpose: 'spend', index: 0 },
+      budget
+    }, {
+      validator: { purpose: 'spend', index: 0 },
+      subTransaction: { index: 0, id: bothScriptsSubTxId },
+      budget: subBudget
+    }])
+
+    // The budgets are not swapped: each script costs what it costs on its own.
+    expect(budget).toEqual(JSON.parse(plutusBudget))
+    expect(subBudget).toEqual(JSON.parse(subScriptBudget))
+    expect(subBudget.cpu).toBeGreaterThan(budget.cpu)
+    expect(subBudget.memory).toBeGreaterThan(budget.memory)
+    expect(submitted).toBe(bothScriptsId)
+    const tx = await transactionInBlock(bothScriptsId)
+    expect(tx.subTransactions?.map(subTx => subTx.id)).toEqual([bothScriptsSubTxId])
   })
 
   // Runs last, so it sees the answers of all the tests above.
