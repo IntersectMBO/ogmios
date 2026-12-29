@@ -6,6 +6,9 @@
 ARG CARDANO_NODE_IMAGE=ghcr.io/intersectmbo/cardano-node:12.0.1
 ARG TINI_VERSION=v0.19.0
 
+# Named so that both images can take files from it.
+FROM ${CARDANO_NODE_IMAGE} AS cardano-node
+
 #                                                                              #
 # --------------------------- BUILD (ogmios) --------------------------------- #
 #                                                                              #
@@ -17,7 +20,10 @@ LABEL description="A JSON WebSocket bridge for cardano-node."
 
 ARG TARGETARCH
 COPY ./server/bin/ogmios-${TARGETARCH} /bin/ogmios
-COPY ./server/config/network /config
+# Taken from the node image, so the configurations match its cardano-node version.
+COPY --from=cardano-node /opt/cardano/config/mainnet /config/mainnet/cardano-node
+COPY --from=cardano-node /opt/cardano/config/preprod /config/preprod/cardano-node
+COPY --from=cardano-node /opt/cardano/config/preview /config/preview/cardano-node
 
 RUN chmod +x /bin/ogmios
 
@@ -54,7 +60,7 @@ FROM tini-${TARGETARCH} AS tini
 # --------------------- RUN (cardano-node & ogmios) -------------------------- #
 #                                                                              #
 
-FROM ${CARDANO_NODE_IMAGE} AS cardano-node-ogmios
+FROM cardano-node AS cardano-node-ogmios
 
 ARG NETWORK=mainnet
 ARG TARGETARCH

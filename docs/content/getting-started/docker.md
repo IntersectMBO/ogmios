@@ -101,31 +101,49 @@ Configuration files are available from within the image under `/config` in folde
 ```sh
 /config
  ├── mainnet
- │   ├── cardano-node
- │   │   ├── config.json
- │   │   └── topology.json
- │   └── genesis
- │       ├── alonzo.json
- │       ├── byron.json
- │       ├── conway.json
- │       └── shelley.json
+ │   └── cardano-node
+ │       ├── alonzo-genesis.json
+ │       ├── byron-genesis.json
+ │       ├── checkpoints.json
+ │       ├── config.json
+ │       ├── conway-genesis.json
+ │       ├── db-sync-config.json
+ │       ├── dijkstra-genesis.json
+ │       ├── mithril-signer-config.json
+ │       ├── peer-snapshot.json
+ │       ├── shelley-genesis.json
+ │       ├── submit-api-config.json
+ │       ├── topology.json
+ │       └── tracer-config.json
  ├── preprod
- │   ├── cardano-node
- │   │   ├── config.json
- │   │   └── topology.json
- │   └── genesis
- │       ├── alonzo.json
- │       ├── byron.json
- │       ├── conway.json
- │       └── shelley.json
+ │   └── cardano-node
+ │       ├── alonzo-genesis.json
+ │       ├── byron-genesis.json
+ │       ├── config.json
+ │       ├── conway-genesis.json
+ │       ├── db-sync-config.json
+ │       ├── dijkstra-genesis.json
+ │       ├── mithril-signer-config.json
+ │       ├── peer-snapshot.json
+ │       ├── shelley-genesis.json
+ │       ├── submit-api-config.json
+ │       ├── topology.json
+ │       └── tracer-config.json
  └── preview
-     ├── cardano-node
-     │   ├── config.json
-     │   └── topology.json
-     └── genesis
-         ├── alonzo.json
-         ├── byron.json
-         └── shelley.json
+     └── cardano-node
+         ├── alonzo-genesis.json
+         ├── byron-genesis.json
+         ├── checkpoints.json
+         ├── config.json
+         ├── conway-genesis.json
+         ├── db-sync-config.json
+         ├── dijkstra-genesis.json
+         ├── mithril-signer-config.json
+         ├── peer-snapshot.json
+         ├── shelley-genesis.json
+         ├── submit-api-config.json
+         ├── topology.json
+         └── tracer-config.json
 ```
 
 ### Running (docker-compose)

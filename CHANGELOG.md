@@ -15,6 +15,8 @@ math: true
 
 - The `cardano-node-ogmios` images and `docker-compose.yml` now ship with `cardano-node==12.0.1`, a pre-release, on every network, with the configuration of that release. In the images, all configuration files are now in `/config/cardano-node`: `/config/genesis`, `/config/cardano-db-sync` and `/config/cardano-submit-api` are gone. The first start on an existing database replays the chain once, which takes long on mainnet.
 
+- **⚠️ BREAKING-CHANGE ⚠️**: The standalone `ogmios` image now bundles the configurations of cardano-node 12.0.1 for `mainnet`, `preprod` and `preview`. `/config/<network>/cardano-node/config.json` stays where it is, but the genesis files are now next to it and renamed: for example, `/config/<network>/genesis/shelley.json` is now `/config/<network>/cardano-node/shelley-genesis.json`. `/config/<network>/genesis`, `/config/<network>/cardano-db-sync` and `/config/<network>/cardano-submit-api` are gone; the last two have counterparts in `cardano-node`, `db-sync-config.json` and `submit-api-config.json`. `config.json` has the new format of cardano-node 12, with its settings nested under `Configuration`, and the mainnet configuration now uses `GenesisMode` instead of `PraosMode`. The Dijkstra genesis query now works with these files.
+
 #### Fixed
 
 - `queryNetwork/genesisConfiguration` for the Dijkstra era now works with the node configuration of cardano-node 12. Before, it failed with error `code=2004`, saying that `DijkstraGenesisFile` was missing.
