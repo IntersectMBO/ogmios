@@ -27,6 +27,9 @@ import Cardano.Ledger.Api (
     AsItem,
     AsIx,
  )
+import Cardano.Ledger.BaseTypes (
+    TxIx,
+ )
 import Cardano.Ledger.Conway.Core (
     AlonzoEraScript (..),
  )
@@ -44,6 +47,9 @@ import Cardano.Ledger.Keys (
  )
 import Cardano.Ledger.State (
     GovState,
+ )
+import Cardano.Ledger.TxIn (
+    TxId,
  )
 import Ogmios.Data.EraTranslation (
     MostRecentEra,
@@ -116,6 +122,22 @@ scriptPurposeInMostRecentEra = \case
         upgradePlutusPurposeAsIx @DijkstraEra ix
     ScriptPurposeIndexInAnyEra (ShelleyBasedEraDijkstra, ix) ->
         ix
+
+-- | A script purpose in the top-level transaction, or in one of its sub-transactions.
+data ScriptPurposeIndexInBatch
+    = ScriptPurposeIndexInBatch
+        -- NOTE: First, so that the derived order puts the top-level transaction
+        -- before its sub-transactions.
+        (StrictMaybe SubTransactionReference)
+        ScriptPurposeIndexInAnyEra
+    deriving (Show, Eq, Ord)
+
+data SubTransactionReference = SubTransactionReference
+    { subTransactionIndex :: TxIx
+    -- ^ Position in the sub-transactions of the top-level transaction
+    , subTransactionId :: TxId
+    }
+    deriving (Show, Eq, Ord)
 
 data ContextErrorInAnyEra
     = forall era.

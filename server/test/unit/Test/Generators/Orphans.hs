@@ -21,6 +21,8 @@ import Ogmios.Data.Json.Query
     )
 import Ogmios.Data.Ledger
     ( ScriptPurposeIndexInAnyEra (..)
+    , ScriptPurposeIndexInBatch (..)
+    , SubTransactionReference (..)
     )
 import Test.QuickCheck
     ( Arbitrary (..)
@@ -47,6 +49,12 @@ instance Arbitrary ScriptPurposeIndexInAnyEra where
         , ScriptPurposeIndexInAnyEra . (ShelleyBasedEraConway,) <$> arbitrary
         , ScriptPurposeIndexInAnyEra . (ShelleyBasedEraDijkstra,) <$> arbitrary
         ]
+
+instance Arbitrary ScriptPurposeIndexInBatch where
+    arbitrary = ScriptPurposeIndexInBatch <$> arbitrary <*> arbitrary
+
+instance Arbitrary SubTransactionReference where
+    arbitrary = SubTransactionReference <$> arbitrary <*> arbitrary
 
 instance Arbitrary RewardAccountSummary where
     arbitrary = genericArbitrary

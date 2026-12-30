@@ -3175,6 +3175,18 @@
       }
     }
 
+  , "SubTransactionReference":
+    { "title": "SubTransactionReference"
+    , "description": "Identifies a sub-transaction of the transaction. 'index' is its 0-based position in the transaction's list of sub-transactions. 'id' is its id as submitted for evaluation; it changes when the body of the sub-transaction changes, for example when its script integrity hash is updated after its execution units are filled in, so prefer 'index' to match results."
+    , "type": "object"
+    , "additionalProperties": false
+    , "required": [ "index", "id" ]
+    , "properties":
+      { "index": { "$ref": "cardano.json#/definitions/UInt64" }
+      , "id": { "$ref": "cardano.json#/definitions/Digest<Blake2b, 256>" }
+      }
+    }
+
   , "Tip":
     { "title": "Tip"
     , "type": "object"

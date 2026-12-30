@@ -6,6 +6,9 @@ module Ogmios.Data.Json.Ledger.ScriptFailure where
 
 import Ogmios.Data.Json.Prelude
 
+import Cardano.Ledger.BaseTypes
+    ( TxIx (..)
+    )
 import Ogmios.Data.Json.Ledger.PredicateFailure
     ( encodeContextErrorInAnyEra
     , encodePredicateFailure
@@ -16,6 +19,8 @@ import Ogmios.Data.Json.Shelley
     )
 import Ogmios.Data.Ledger
     ( ContextErrorInAnyEra (..)
+    , ScriptPurposeIndexInBatch (..)
+    , SubTransactionReference (..)
     )
 import Ogmios.Data.Ledger.PredicateFailure
     ( MultiEraPredicateFailure (..)
@@ -183,7 +188,7 @@ encodeEvaluationError reject = \case
                         xs
                     else
                         let embed code msg details = encodeObject
-                                ( "validator" .= encodeScriptPurposeIndexInAnyEra ix
+                                ( encodeScriptPurposeIndexInBatch ix
                                <> "error" .= encodeObject
                                     ( "code" .= Json.toEncoding code
                                    <> "message" .= Json.toEncoding msg
@@ -195,3 +200,20 @@ encodeEvaluationError reject = \case
                          in x : xs
                 ) [] failures
             )
+
+encodeScriptPurposeIndexInBatch
+    :: ScriptPurposeIndexInBatch
+    -> Series
+encodeScriptPurposeIndexInBatch (ScriptPurposeIndexInBatch subTransaction ix) =
+    "validator" .= encodeScriptPurposeIndexInAnyEra ix
+    <>
+    "subTransaction" .=? OmitWhenNothing encodeSubTransactionReference subTransaction
+
+encodeSubTransactionReference
+    :: SubTransactionReference
+    -> Json
+encodeSubTransactionReference SubTransactionReference{subTransactionIndex, subTransactionId} =
+    encodeObject
+        ( "index" .= encodeWord16 (unTxIx subTransactionIndex)
+       <> Shelley.encodeTxId subTransactionId
+        )

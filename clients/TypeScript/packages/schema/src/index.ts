@@ -286,7 +286,8 @@ export type ScriptExecutionFailure =
   | SubmitTransactionFailureMissingDatums
   | SubmitTransactionFailureUnknownOutputReferences
   | SubmitTransactionFailureMissingCostModels
-  | SubmitTransactionFailureExecutionBudgetOutOfBounds;
+  | SubmitTransactionFailureExecutionBudgetOutOfBounds
+  | EvaluateTransactionFailureCannotCreateEvaluationContext;
 export type AnyDelegateRepresentativeCredential = Base16 | Bech32DrepVkhDrepScript;
 /**
  * A key or script hash in base16.
@@ -2454,11 +2455,22 @@ export interface EvaluateTransaction {
 export interface EvaluateTransactionSuccess {
   jsonrpc: "2.0";
   method: "evaluateTransaction";
+  /**
+   * Execution units of each script. 'subTransaction' names the sub-transaction of a script, and is absent for scripts of the top-level transaction.
+   */
   result: {
     validator: RedeemerPointer;
+    subTransaction?: SubTransactionReference;
     budget: ExecutionUnits;
   }[];
   id?: unknown;
+}
+/**
+ * Identifies a sub-transaction of the transaction. 'index' is its 0-based position in the transaction's list of sub-transactions. 'id' is its id as submitted for evaluation; it changes when the body of the sub-transaction changes, for example when its script integrity hash is updated after its execution units are filled in, so prefer 'index' to match results.
+ */
+export interface SubTransactionReference {
+  index: UInt64;
+  id: DigestBlake2B256;
 }
 /**
  * Happens when attempting to evaluate execution units on a node that isn't enough synchronized.
@@ -2532,8 +2544,12 @@ export interface EvaluateTransactionFailureCannotCreateEvaluationContext {
 export interface EvaluateTransactionFailureScriptExecutionFailure {
   code: 3010;
   message: string;
+  /**
+   * Failures of each script. 'subTransaction' names the sub-transaction of a script, and is absent for scripts of the top-level transaction.
+   */
   data: {
     validator: RedeemerPointer;
+    subTransaction?: SubTransactionReference;
     error: ScriptExecutionFailure;
   }[];
 }

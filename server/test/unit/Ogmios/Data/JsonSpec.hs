@@ -101,8 +101,8 @@ import Ogmios.Data.Json (
     inefficientEncodingToValue,
     jsonToByteString,
  )
-import Ogmios.Data.Json.Ledger.PredicateFailure (
-    encodeScriptPurposeIndexInAnyEra,
+import Ogmios.Data.Json.Ledger.ScriptFailure (
+    encodeScriptPurposeIndexInBatch,
  )
 import Ogmios.Data.Json.Orphans (
 
@@ -722,7 +722,7 @@ spec = do
             ( _encodeEvaluateTransactionResponse
                 (Proxy @Block)
                 Rpc.defaultOptions
-                encodeScriptPurposeIndexInAnyEra
+                encodeScriptPurposeIndexInBatch
                 encodeExUnits
                 encodeEvaluationError
                 encodeDeserialisationFailure

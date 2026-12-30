@@ -21,6 +21,10 @@ math: true
 
 - `evaluateTransaction` no longer drops the connection (close code 1006) when the transaction or `additionalUtxo` cannot be brought to the era of the network. A Babbage-format transaction on a Dijkstra network is now upgraded and evaluated; if it cannot be upgraded (for example, because its redeemers are a list), or if the request needs a later era than the network's, the answer is the error `code=3004`.
 
+- `evaluateTransaction` now also evaluates the scripts of Dijkstra sub-transactions, and names the sub-transaction in the new optional field `subTransaction`, in results and in script failures. The same `validator` can therefore appear more than once in one response: identify a script by `validator` together with `subTransaction.index`. The inputs and reference inputs of sub-transactions are looked up too, so a guard script of the top-level transaction no longer fails with "Unknown transaction input" because of them. The schema also now accepts error `code=3004` as a script failure inside error `code=3010`.
+
+- ![TypeScript][] `EvaluationResult` has the new optional field `subTransaction`, and the type `ScriptExecutionFailure` now includes the error `code=3004`.
+
 ### [6.16.0] - 2026-12-28
 
 #### Added

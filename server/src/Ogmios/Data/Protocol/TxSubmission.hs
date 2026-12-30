@@ -90,6 +90,7 @@ import Cardano.Ledger.Alonzo.UTxO (
     AlonzoScriptsNeeded (..),
  )
 import Cardano.Ledger.Api (
+    RedeemerReport,
     TransactionScriptFailure,
     evalTxExUnits,
  )
@@ -99,11 +100,14 @@ import Cardano.Ledger.Api.Tx.In (
 import Cardano.Ledger.Babbage.TxBody (
     BabbageEraTxBody,
  )
+import Cardano.Ledger.Dijkstra.UTxO (
+    subTransactionsStAnnTx,
+ )
 import Cardano.Ledger.MempoolTx (
     unwrapMempoolTx,
  )
 import Cardano.Ledger.Shelley.API (
-    ApplyTx,
+    ApplyTx (..),
  )
 import Cardano.Ledger.Shelley.UTxO (
     UTxO (..),
@@ -141,6 +145,11 @@ import Ogmios.Data.EraTranslation (
  )
 import Ogmios.Data.Ledger (
     ScriptPurposeIndexInAnyEra (..),
+    ScriptPurposeIndexInBatch (..),
+    SubTransactionReference (..),
+ )
+import Ogmios.Data.Ledger.ScriptEvaluation (
+    evalStAnnTxExUnits,
  )
 import Ogmios.Data.Ledger.ScriptFailure (
     EvaluateTransactionError (..),
@@ -200,7 +209,7 @@ mkTxSubmissionCodecs ::
     ) =>
     Rpc.Options ->
     (GenTxId block -> Json) ->
-    (ScriptPurposeIndexInAnyEra -> Json) ->
+    (ScriptPurposeIndexInBatch -> Series) ->
     (ExUnits -> Json) ->
     (Rpc.EmbedFault -> EvaluateTransactionError -> Json) ->
     (Rpc.EmbedFault -> SubmitTransactionError block -> Json) ->
@@ -361,7 +370,7 @@ _decodeEvaluateTransaction =
 
 data EvaluateTransactionResponse block
     = EvaluationFailure EvaluateTransactionError
-    | EvaluationResult (Map ScriptPurposeIndexInAnyEra ExUnits)
+    | EvaluationResult (Map ScriptPurposeIndexInBatch ExUnits)
     | EvaluateTransactionDeserialisationFailure [(SomeShelleyEra, Binary.DecoderError, Word)]
 
 deriving instance Show (EvaluateTransactionResponse block)
@@ -397,7 +406,7 @@ _encodeEvaluateTransactionResponse ::
     () =>
     Proxy block ->
     Rpc.Options ->
-    (ScriptPurposeIndexInAnyEra -> Json) ->
+    (ScriptPurposeIndexInBatch -> Series) ->
     (ExUnits -> Json) ->
     (Rpc.EmbedFault -> EvaluateTransactionError -> Json) ->
     (Rpc.EmbedFault -> [(SomeShelleyEra, Binary.DecoderError, Word)] -> Json) ->
@@ -417,8 +426,7 @@ _encodeEvaluateTransactionResponse
                     $ Map.foldrWithKey
                         ( \ptr result xs ->
                             encodeObject
-                                ( "validator"
-                                    .= encodeRdmrPtr ptr
+                                ( encodeRdmrPtr ptr
                                     <> "budget"
                                     .= encodeExUnits result
                                 )
@@ -447,11 +455,11 @@ type CanEvaluateScriptsInEra era =
     , Script era ~ AlonzoScript era
     )
 
--- | Evaluate script executions units for the given transaction.
+-- | Evaluate script executions units for the given transaction and its sub-transactions.
 evaluateExecutionUnits ::
     forall era block ix.
     ( CanEvaluateScriptsInEra era
-    , ix ~ ScriptPurposeIndexInAnyEra
+    , ix ~ ScriptPurposeIndexInBatch
     ) =>
     -- | Protocol parameters
     Core.PParams era ->
@@ -466,17 +474,21 @@ evaluateExecutionUnits ::
     EvaluateTransactionResponse block
 evaluateExecutionUnits pparams systemStart epochInfo utxo tx =
     let (failures, successes) =
-            Map.foldrWithKey aggregateReports (mempty, mempty) reports
+            foldr
+                (\(subTransaction, report) acc -> Map.foldrWithKey (aggregateReports subTransaction) acc report)
+                (mempty, mempty)
+                ((SNothing, topLevelReport) : subTransactionReports)
      in if null failures
             then EvaluationResult successes
             else EvaluationFailure $ ScriptExecutionFailures failures
   where
     aggregateReports ::
+        StrictMaybe SubTransactionReference ->
         PlutusPurpose AsIx era ->
         Either (TransactionScriptFailure era) ExUnits ->
         (Map ix [TransactionScriptFailureInAnyEra], Map ix ExUnits) ->
         (Map ix [TransactionScriptFailureInAnyEra], Map ix ExUnits)
-    aggregateReports ptr result (failures, successes) =
+    aggregateReports subTransaction ptr result (failures, successes) =
         case result of
             Left scriptFailure ->
                 let failureInAnyEra = TransactionScriptFailureInAnyEra (shelleyBasedEra @era, scriptFailure)
@@ -488,19 +500,39 @@ evaluateExecutionUnits pparams systemStart epochInfo utxo tx =
                 , Map.singleton ix exUnits <> successes
                 )
       where
-        ix = ScriptPurposeIndexInAnyEra (shelleyBasedEra @era, ptr)
+        ix =
+            ScriptPurposeIndexInBatch subTransaction
+                $ ScriptPurposeIndexInAnyEra (shelleyBasedEra @era, ptr)
 
-    reports ::
-        Map
-            (PlutusPurpose AsIx era)
-            (Either (TransactionScriptFailure era) ExUnits)
-    reports =
+    topLevelReport :: RedeemerReport era
+    topLevelReport =
         evalTxExUnits
             pparams
             tx
             utxo
-            (hoistEpochInfo (left show . runIdentity . runExceptT) epochInfo)
+            epochInfoOrError
             systemStart
+
+    subTransactionReports :: [(StrictMaybe SubTransactionReference, RedeemerReport era)]
+    subTransactionReports =
+        case shelleyBasedEra @era of
+            ShelleyBasedEraDijkstra -> do
+                let stAnnTx = mkStAnnTx epochInfoOrError systemStart pparams utxo mempty tx
+                (ix, subTx) <- zip [minBound ..] $ subTransactionsStAnnTx stAnnTx
+                let reference = SubTransactionReference ix . Ledger.txIdTx $ subTx ^. Ledger.txStAnnTxG
+                    report =
+                        evalStAnnTxExUnits
+                            subTx
+                            (pparams ^. Ledger.ppMaxTxExUnitsL)
+                            (pparams ^. Ledger.ppCostModelsL)
+                pure (SJust reference, report)
+            ShelleyBasedEraAlonzo -> []
+            ShelleyBasedEraBabbage -> []
+            ShelleyBasedEraConway -> []
+
+    epochInfoOrError :: EpochInfo (Either Text)
+    epochInfoOrError =
+        hoistEpochInfo (left show . runIdentity . runExceptT) epochInfo
 
 --
 -- Reconstructing UTxO set from the mempool

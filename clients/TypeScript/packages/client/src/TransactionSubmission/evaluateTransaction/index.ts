@@ -7,6 +7,7 @@ import {
   EvaluateTransactionSuccess,
   ExecutionUnits,
   RedeemerPointer,
+  SubTransactionReference,
   Utxo
 } from '@cardano-ogmios/schema'
 
@@ -17,16 +18,17 @@ type Response = Ogmios['EvaluateTransactionResponse']
 type Success = EvaluateTransactionSuccess
 
 /**
- * Evaluation results, as a map of redeemer pointers to execution units. Points are in the form of
+ * The budget of one script. An evaluation returns a list of these, one per redeemer.
  *
- *     {tag}:{index}
- *
- * where {tag} can be one of spend | mint  | certificate | withdrawal and {index} is a positive integer.
+ * `validator` holds the redeemer's purpose (spend | mint | publish | withdraw | vote | propose | guard) and its 0-based index.
+ * It is unique only within one transaction level, so match results by `subTransaction.index` and `validator` together.
  *
  * @category TransactionSubmission
  */
 export type EvaluationResult = {
   validator: RedeemerPointer;
+  /** Absent for scripts of the top-level transaction. */
+  subTransaction?: SubTransactionReference;
   budget: ExecutionUnits;
 }
 

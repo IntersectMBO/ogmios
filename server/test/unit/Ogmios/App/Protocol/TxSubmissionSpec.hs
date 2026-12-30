@@ -6,14 +6,53 @@ module Ogmios.App.Protocol.TxSubmissionSpec
     ( spec
     ) where
 
+import Cardano.Ledger.Alonzo.Plutus.Context
+    ( mkSupportedPlutusScript
+    )
+import Cardano.Ledger.Alonzo.Scripts
+    ( AlonzoEraScript (..)
+    , AsIx (..)
+    )
+import Cardano.Ledger.Alonzo.TxBody
+    ( collateralInputsTxBodyL
+    )
+import Cardano.Ledger.Alonzo.TxWits
+    ( Redeemers (..)
+    , rdmrsTxWitsL
+    )
+import Cardano.Ledger.Api
+    ( TransactionScriptFailure (..)
+    , ppCostModelsL
+    , ppMaxTxExUnitsL
+    )
+import Cardano.Ledger.Babbage.TxBody
+    ( referenceInputsTxBodyL
+    )
 import Cardano.Ledger.Babbage.TxOut
     ( BabbageTxOut (..)
+    )
+import Cardano.Ledger.BaseTypes
+    ( StrictMaybe (..)
+    , ProtVer (..)
+    , TxIx (..)
+    , natVersion
+    )
+import Cardano.Ledger.Binary
+    ( serialize'
     )
 import Cardano.Ledger.Coin
     ( Coin (..)
     )
 import Cardano.Ledger.Mary.Value
     ( MaryValue (..)
+    , MultiAsset (..)
+    , PolicyID (..)
+    )
+import Cardano.Ledger.Mary.TxBody
+    ( mintTxBodyL
+    )
+import Cardano.Ledger.MempoolTx
+    ( unwrapMempoolTx
     )
 import Cardano.Ledger.MempoolTx.Internal
     ( MempoolTx (UnsafeMkMempoolTx)
@@ -21,6 +60,7 @@ import Cardano.Ledger.MempoolTx.Internal
 import Ogmios.App.Protocol.TxSubmission
     ( ExecutionUnitsEvaluator (..)
     , SomeEvaluationInAnyEra (..)
+    , inputsInAnyEra
     , newEvaluateTransactionResponse
     , newExecutionUnitsEvaluator
     )
@@ -36,33 +76,85 @@ import Ogmios.Data.EraTranslation
     , upgradeTxToConway
     , upgradeTxToDijkstra
     )
+import Ogmios.Data.Ledger
+    ( ScriptPurposeIndexInAnyEra (..)
+    , ScriptPurposeIndexInBatch (..)
+    , SubTransactionReference (..)
+    )
 import Ogmios.Data.Ledger.ScriptFailure
     ( EvaluateTransactionError (..)
+    , TransactionScriptFailureInAnyEra (..)
+    )
+import Ogmios.Data.Json
+    ( MultiEraDecoder (..)
+    , decodeSerializedTransaction
     )
 import Cardano.Ledger.Core
     ( SubTx
     , TopTx
+    , emptyPParams
+    , hashScript
     , inputsTxBodyL
+    , Script
     , mkBasicTx
     , mkBasicTxBody
     , outputsTxBodyL
+    , ppProtocolVersionL
+    , scriptTxWitsL
     , txIdTx
+    , witsTxL
+    )
+import Cardano.Ledger.Credential
+    ( Credential (..)
+    )
+import Cardano.Ledger.Dijkstra.Scripts
+    ( DijkstraEraScript (..)
     )
 import Cardano.Ledger.Dijkstra.TxBody
-    ( subTransactionsTxBodyL
+    ( guardsTxBodyL
+    , subTransactionsTxBodyL
+    )
+import Cardano.Ledger.Plutus.CostModels
+    ( costModelInitParamCount
+    , mkCostModel
+    , mkCostModels
+    )
+import Cardano.Ledger.Plutus.ExUnits
+    ( ExUnits (..)
+    )
+import Cardano.Ledger.Plutus.Language
+    ( Language (..)
+    , SLanguage (..)
+    )
+import Cardano.Slotting.EpochInfo
+    ( EpochInfo
+    , fixedEpochInfo
+    )
+import Ouroboros.Consensus.HardFork.History
+    ( PastHorizonException
     )
 import Cardano.Slotting.Slot
-    ( SlotNo (..)
+    ( EpochSize (..)
+    , SlotNo (..)
+    )
+import Cardano.Slotting.Time
+    ( SystemStart (..)
+    , mkSlotLength
     )
 import Ogmios.Data.Protocol.TxSubmission
-    ( Tx
+    ( EvaluateTransactionResponse (..)
+    , Tx
     , TxIn (..)
     , UTxO (..)
+    , evaluateExecutionUnits
     , mergeUtxo
     , utxoFromMempool
     )
 import Data.SOP.Strict
     ( NS (..)
+    )
+import Data.Time.Clock.POSIX
+    ( posixSecondsToUTCTime
     )
 import Ouroboros.Consensus.Cardano.Block
     ( CardanoBlock
@@ -73,7 +165,8 @@ import Ouroboros.Consensus.HardFork.Combinator
     , OneEraLocalTxMonitorTx (..)
     )
 import Ouroboros.Consensus.Shelley.Ledger.Mempool
-    ( LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
+    ( GenTx (ShelleyTx)
+    , LocalTxMonitorTx (ShelleyLocalTxMonitorTx)
     , mkShelleyTx
     )
 import Ouroboros.Network.Protocol.LocalTxMonitor.Client
@@ -89,6 +182,12 @@ import Ogmios.Prelude hiding
     ( Era
     )
 
+import Test.Cardano.Ledger.Alonzo.Arbitrary
+    ( alwaysFails
+    )
+import Test.Cardano.Ledger.Plutus.Examples
+    ( alwaysSucceedsNoDatum
+    )
 import Test.Generators
     ( genUtxoBabbage
     , shrinkUtxo
@@ -98,6 +197,7 @@ import Test.Hspec
     , context
     , it
     , parallel
+    , shouldBe
     , shouldReturn
     , shouldSatisfy
     )
@@ -120,8 +220,10 @@ import Test.QuickCheck
     )
 
 import qualified Cardano.Ledger.Alonzo.Tx as Alonzo
+import qualified Data.Aeson.Types as Json
 import qualified Data.Map as Map
 import qualified Data.OMap.Strict as OMap
+import qualified Data.OSet.Strict as OSet
 import qualified Data.Set as Set
 import qualified Ouroboros.Network.Protocol.LocalTxMonitor.Client as LMM
 
@@ -137,6 +239,13 @@ spec = parallel $ do
         prop "upgrades Babbage arguments to a Dijkstra network" prop_babbage_to_dijkstra
         it "fails to upgrade a phase-2 invalid Babbage transaction to Dijkstra" spec_phase2_invalid_to_dijkstra
         it "fails on arguments of a later era than the network" spec_later_era_than_network
+
+    context "inputsInAnyEra" $ do
+        it "includes the spending and reference inputs of sub-transactions" spec_inputs_sub_transactions
+
+    context "evaluateExecutionUnits" $ do
+        prop "reports a sub-transaction apart from the top-level transaction" prop_evaluate_sub_transactions
+        prop "evaluates a top-level guard script only when it has a redeemer" prop_evaluate_guard_redeemer
 
     context "mergeUtxo" $ do
         prop "keeps both sides when the eras differ" prop_merge_across_eras
@@ -248,6 +357,143 @@ isCannotUpgrade :: Maybe EvaluateTransactionError -> Bool
 isCannotUpgrade = \case
     Just CannotUpgradeTransaction{} -> True
     _ -> False
+
+spec_inputs_sub_transactions :: IO ()
+spec_inputs_sub_transactions =
+    inputsInAnyEra (SomeEvaluationInAnyEra mempty topTx)
+        `shouldBe` Set.fromList (input <$> [0 .. 6])
+  where
+    topTx :: Tx TopTx DijkstraEra
+    topTx = mkBasicTx $ mkBasicTxBody
+        & inputsTxBodyL .~ Set.singleton (input 0)
+        & collateralInputsTxBodyL .~ Set.singleton (input 1)
+        & referenceInputsTxBodyL .~ Set.singleton (input 2)
+        & subTransactionsTxBodyL .~ OMap.fromFoldable [subTx 3 4, subTx 5 6]
+
+    subTx :: Word16 -> Word16 -> Tx SubTx DijkstraEra
+    subTx spent referenced = mkBasicTx $ mkBasicTxBody
+        & inputsTxBodyL .~ Set.singleton (input spent)
+        & referenceInputsTxBodyL .~ Set.singleton (input referenced)
+
+prop_evaluate_sub_transactions :: Property
+prop_evaluate_sub_transactions =
+    forAllBlind arbitrary $ \redeemer ->
+        let -- NOTE: Nothing at this pointer needs a script, so each redeemer is reported as extraneous.
+            pointer :: PlutusPurpose AsIx DijkstraEra
+            pointer = mkSpendingPurpose (AsIx 0)
+
+            redeemers :: Redeemers DijkstraEra
+            redeemers = Redeemers (Map.singleton pointer redeemer)
+
+            subTx :: Word16 -> Tx SubTx DijkstraEra
+            subTx ix = mkBasicTx (mkBasicTxBody & inputsTxBodyL .~ Set.singleton (input ix))
+
+            topTx :: Tx TopTx DijkstraEra
+            topTx = mkBasicTx (mkBasicTxBody & subTransactionsTxBodyL .~ OMap.fromFoldable
+                [ subTx 0
+                , subTx 1 & witsTxL . rdmrsTxWitsL .~ redeemers
+                ])
+                & witsTxL . rdmrsTxWitsL .~ redeemers
+
+            inBatch :: StrictMaybe SubTransactionReference -> ScriptPurposeIndexInBatch
+            inBatch subTransaction =
+                ScriptPurposeIndexInBatch subTransaction
+                    $ ScriptPurposeIndexInAnyEra (ShelleyBasedEraDijkstra, pointer)
+         in case evaluateExecutionUnits @DijkstraEra @() emptyPParams systemStart epochInfo mempty topTx of
+                EvaluationFailure (ScriptExecutionFailures failures) ->
+                    Map.keys failures ===
+                        [ inBatch SNothing
+                        , inBatch (SJust (SubTransactionReference (TxIx 1) (txIdTx (subTx 1))))
+                        ]
+                response ->
+                    counterexample (show response) False
+
+prop_evaluate_guard_redeemer :: Property
+prop_evaluate_guard_redeemer =
+    forAllBlind arbitrary $ \(redeemer, assetName) ->
+        let -- NOTE: A PlutusV4 script must return unit, which the one of 'alwaysSucceeds' does not.
+            minting, failing :: Script DijkstraEra
+            minting = fromPlutusScript . mkSupportedPlutusScript $ alwaysSucceedsNoDatum SPlutusV4
+            failing = alwaysFails @'PlutusV4 1
+
+            guardPointer, mintPointer :: PlutusPurpose AsIx DijkstraEra
+            guardPointer = mkGuardingPurpose (AsIx 0)
+            mintPointer = mkMintingPurpose (AsIx 0)
+
+            subTx :: Tx SubTx DijkstraEra
+            subTx = mkBasicTx (mkBasicTxBody & mintTxBodyL .~ MultiAsset
+                (Map.singleton (PolicyID (hashScript minting)) (Map.singleton assetName 1)))
+                & witsTxL . scriptTxWitsL .~ Map.singleton (hashScript minting) minting
+                & witsTxL . rdmrsTxWitsL .~ Redeemers (Map.singleton mintPointer redeemer)
+
+            topTx :: Redeemers DijkstraEra -> Tx TopTx DijkstraEra
+            topTx redeemers = mkBasicTx (mkBasicTxBody
+                & guardsTxBodyL .~ OSet.singleton (ScriptHashObj (hashScript failing))
+                & subTransactionsTxBodyL .~ OMap.singleton subTx)
+                & witsTxL . scriptTxWitsL .~ Map.singleton (hashScript failing) failing
+                & witsTxL . rdmrsTxWitsL .~ redeemers
+
+            evaluate :: Redeemers DijkstraEra -> Maybe (EvaluateTransactionResponse ())
+            evaluate =
+                fmap (evaluateExecutionUnits @DijkstraEra pparams systemStart epochInfo mempty)
+                    . throughDecoder
+                    . topTx
+
+            inBatch :: StrictMaybe SubTransactionReference -> PlutusPurpose AsIx DijkstraEra -> ScriptPurposeIndexInBatch
+            inBatch subTransaction pointer =
+                ScriptPurposeIndexInBatch subTransaction
+                    $ ScriptPurposeIndexInAnyEra (ShelleyBasedEraDijkstra, pointer)
+
+            withGuardRedeemer =
+                case evaluate (Redeemers (Map.singleton guardPointer redeemer)) of
+                    Just (EvaluationFailure (ScriptExecutionFailures (Map.toList -> [(ix, [failure])])))
+                        | TransactionScriptFailureInAnyEra (_, ValidationFailure{}) <- failure ->
+                            ix === inBatch SNothing guardPointer
+                    response ->
+                        counterexample (show response) False
+
+            withoutGuardRedeemer =
+                case evaluate (Redeemers mempty) of
+                    Just (EvaluationResult (Map.toList -> [(ix, budget)])) ->
+                        conjoin
+                            [ ix === inBatch (SJust (SubTransactionReference (TxIx 0) (txIdTx subTx))) mintPointer
+                            , counterexample (show budget) (budget /= ExUnits 0 0)
+                            ]
+                    response ->
+                        counterexample (show response) False
+         in conjoin [withGuardRedeemer, withoutGuardRedeemer]
+  where
+    -- NOTE: A cost of 1 for every operation, so that a script which runs has a budget.
+    costModel = either (error . show) id
+        $ mkCostModel PlutusV4 (replicate (costModelInitParamCount PlutusV4) 1)
+
+    pparams = emptyPParams
+        & ppProtocolVersionL .~ ProtVer (natVersion @12) 0
+        & ppCostModelsL .~ mkCostModels (Map.singleton PlutusV4 costModel)
+        & ppMaxTxExUnitsL .~ ExUnits 1_000_000_000 1_000_000_000
+
+-- | The transaction as evaluated after a client's request: from its CBOR, through the request decoder.
+throughDecoder :: Tx TopTx DijkstraEra -> Maybe (Tx TopTx DijkstraEra)
+throughDecoder tx =
+    case Json.parseEither decodeSerializedTransaction (Json.String cbor) of
+        Right (MultiEraDecoderSuccess (GenTxDijkstra (ShelleyTx _ decoded))) ->
+            Just (unwrapMempoolTx decoded)
+        _ ->
+            Nothing
+  where
+    cbor = encodeBase16 (serialize' (natVersion @12) (UnsafeMkMempoolTx tx))
+
+systemStart :: SystemStart
+systemStart = SystemStart (posixSecondsToUTCTime 0)
+
+epochInfo :: EpochInfo (ExceptT PastHorizonException Identity)
+epochInfo = fixedEpochInfo (EpochSize 100) (mkSlotLength 1)
+
+input :: Word16 -> TxIn
+input = TxIn (txIdTx tx) . TxIx
+  where
+    tx :: Tx TopTx DijkstraEra
+    tx = mkBasicTx mkBasicTxBody
 
 prop_merge_across_eras :: Property
 prop_merge_across_eras =

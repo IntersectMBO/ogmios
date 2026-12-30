@@ -83,6 +83,7 @@ library
       Ogmios.Data.Ledger.PredicateFailure.Mary
       Ogmios.Data.Ledger.PredicateFailure.Shelley
       Ogmios.Data.Ledger.Rewards
+      Ogmios.Data.Ledger.ScriptEvaluation
       Ogmios.Data.Ledger.ScriptFailure
       Ogmios.Data.Metrics
       Ogmios.Data.Metrics.Prometheus
@@ -365,6 +366,7 @@ test-suite unit
     , cardano-ledger-conway
     , cardano-ledger-conway:testlib
     , cardano-ledger-core
+    , cardano-ledger-core:testlib
     , cardano-ledger-dijkstra
     , cardano-ledger-dijkstra:testlib
     , cardano-ledger-mary
