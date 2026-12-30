@@ -70,7 +70,7 @@ The API is purposely similar to the `submitTransaction` method, with a few seman
 
 - The transaction needs not to be fully authenticated. Key witnesses may be omitted unless they are relevant to the evaluation of scripts themselves!
 - The transaction needs not to be balanced; indeed, the evaluation does not perform a full execution of all the ledger rules. So while the transaction must be well-formed, it may be _invalid_ with regards to phase-1 validations.
-- Execution budgets assigned to redeemers are expected to be set to zero since the goal of this endpoint is to figure out these very execution budgets.
+- Execution budgets assigned to redeemers are ignored, since the goal of this endpoint is to figure out these very execution budgets. You can set them to zero.
 
 From there, the endpoint works similarly to the submission:
 
@@ -82,16 +82,27 @@ From there, the endpoint works similarly to the submission:
 }
 ```
 
-Successful responses include a map of [_redeemer pointers_]() with the corresponding execution units. A redeemer pointer is a key composed of two parts: a _redeemer entity tag_ and a 0-based index related to that entity. There exists 4 kinds of redeemer entities: `spend` (for transaction inputs), `certificate` (for transaction certificates), `mint` (for transaction monetary policies) and `withdrawal` (for transaction's rewards withdrawals). The index therefore refers to the position of the script-locked entity within the set of entities in the transaction.
+Successful responses include a list with one item per redeemer: a [redeemer pointer](../../api) in `validator`, and the corresponding execution units in `budget`.
+A redeemer pointer is made of two parts: a `purpose` and a 0-based `index`.
+The `index` is the position of an entity among all entities of its kind in the transaction, not only the script-locked ones:
 
-For example `spend:0` points to the first transaction input; `mint:2` would point to the 3rd policy referenced in the minting map... and so forth.  Here below is a JSON example of an evaluation result:
+- `spend`: inputs, sorted by transaction id, then by output index (reference inputs are not counted);
+- `mint`: policy ids of minted or burnt assets, sorted;
+- `publish`: certificates, in the order of the transaction;
+- `withdraw`: withdrawals, in the ledger's order of reward accounts;
+- `vote`: voters, in the ledger's order (from Conway);
+- `propose`: governance proposals, in the order of the transaction (from Conway);
+- `guard`: guards, in the order of the transaction (from Dijkstra).
+
+For example, `spend` with index `0` points to the first input in sorted order; `mint` with index `2` points to the third policy id... and so forth.
+Here below is a JSON example of an evaluation result:
 
 ```json
 {
   "jsonrpc": "2.0",
   "method": "evaluateTransaction",
   "result": [{
-    "validator": "spend:0",
+    "validator": { "purpose": "spend", "index": 0 },
     "budget": {
       "memory": 1700,
       "cpu": 476468
@@ -100,7 +111,7 @@ For example `spend:0` points to the first transaction input; `mint:2` would poin
 }
 ```
 
-See the [full API reference](/api/modules/_cardano_ogmios_client.TxSubmission.evaluationErrors.html) for details about possible errors returned from this endpoint.
+See the [API reference](../../api) for details about possible errors returned from this endpoint, and [Errors](#errors) for their codes.
 
 {{% notice warning %}}
 If you're using typed Plutus validators (if you don't know what that is, then it is most likely what you're using), keep in mind that **adding or removing elements** to and off your transaction **will change its execution cost**. Indeed, the creation of the script context passed down to on-chain validators is done as part of the on-chain validator execution. Thus, **larger contexts require more execution units!** <br/><br/> This is the case for instance when you add a change output to a transaction or, a script integrity hash. A generally good way to approach this problem is to either: <br/><br/>**1.** make sure that the transaction you evaluate is as close as possible to the final transaction; that is, create dummy change outputs and script integrity hash before evaluating and fill-in their actual value once evaluated;<br/>**2.** keep some safe margin from the evaluated execution units; Execution units are relatively cheap on Cardano so, an extra 5 or 10% isn't much and saves you in most cases a lot of hassle to cope with small differences.
@@ -156,12 +167,20 @@ So each budget can be fine and the total still too high.
 
 ### Additional UTXO Set
 
-In order to construct the validator script context, Ogmios needs to resolve transaction inputs from the Cardano blockchain. In case where a submitted transaction refers to non-existing inputs, the evaluation will fail with an [UnknownInputs](/api/modules/_cardano_ogmios_client.TxSubmission.evaluationErrors.html#UnknownInputs) error. This can be an obstacle during development or, in scenarios where transactions are being prepared ahead of UTXO.
+In order to construct the validator script context, Ogmios needs to resolve transaction inputs from the Cardano blockchain, or from the outputs of transactions in the node's mempool.
+In case where a submitted transaction refers to unknown inputs or reference inputs, the scripts which depend on them fail with a [ScriptExecutionFailure](#errors) error (code `3010`), which holds one error per failing script.
+An unknown input of a sub-transaction affects the scripts of that sub-transaction and the guard scripts of the top-level transaction.
+Most of the failing scripts report code `3004`, with a reason which contains `Unknown transaction input (missing from UTxO set): ...`.
+The redeemer which spends an unknown input reports code `3110` instead (extraneous redeemer), and a script which should come from an unknown output reports code `3011` (missing script), even if it runs in another part of the batch.
+This can be an obstacle during development or, in scenarios where transactions are being prepared ahead of UTXO.
 
-In such scenarios, Ogmios gives way to provide an _additional UTXO set_ to be used during evaluation. Note that it will still try to resolve inputs that are known, but will use the provided UTXO set as a complement for those that are unknown or yet-to-know.
+In such scenarios, Ogmios gives way to provide an _additional UTXO set_ in the parameter `additionalUtxo`, to be used during evaluation.
+Note that it will still try to resolve inputs that are known, but will use the provided UTXO set as a complement for those that are unknown or yet-to-know.
+Your entries take precedence over outputs from the mempool.
+However, an entry for an output on the ledger, to which the transaction refers, must be identical to it; otherwise the evaluation fails with code `3002` (overlapping additional UTXO).
 
 {{% notice tip %}}
-The [structure of the additional UTXO set](/api/modules/_cardano_ogmios_schema.html#Utxo) is the same as UTXO sets returned in other part of the Ogmios' API; that is, an array of `[OutputReference, Output]` tuples.
+The [structure of the additional UTXO set](../../api) is the same as UTXO sets returned in other part of the Ogmios' API; that is, an array of objects with `transaction`, `index`, `address` and `value`, and optionally `datumHash` or `datum`, and `script`.
 {{% /notice %}}
 
 For example:
@@ -172,19 +191,15 @@ For example:
     "method": "evaluateTransaction",
     "params": {
       "transaction": {
-        "cbor": "<base16>",
+        "cbor": "<base16>"
       },
-      "additionalUtxoSet": [
-        [
-          {
-            "transaction": { "id": "97b2af6dfc6a4825e934146f424cdd6ede43ff98c355d2ae3aa95b0f70b63949" },
-            "output": { "index": 3 }
-          },
-          {
-            "address": "addr_test1qp9zjnc775anpndl0jh3w7vyy25syfezf70d",
-            "value": { "lovelace": 10000000 }
-          }
-        ]
+      "additionalUtxo": [
+        {
+          "transaction": { "id": "97b2af6dfc6a4825e934146f424cdd6ede43ff98c355d2ae3aa95b0f70b63949" },
+          "index": 3,
+          "address": "addr_test1qz66ue36465w2qq40005h2hadad6pnjht8mu6sgplsfj74qdjnshguewlx4ww0eet26y2pal4xpav5prcydf28cvxtjqx46x7f",
+          "value": { "ada": { "lovelace": 10000000 } }
+        }
       ]
     }
 }
