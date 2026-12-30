@@ -7,13 +7,24 @@ pre: "<b>6. </b>"
 math: true
 ---
 
-### [Unreleased]
+### [8.0.0] - 2026-12-30
+
+This is a major release because the container images and `docker-compose.yml` have breaking changes, listed below. IntersectMBO has no 7.x release: 8.0.0 follows 6.16.0.
+
+The `latest` and `latest-mainnet` tags of the `cardano-node-ogmios` image move to cardano-node 12.0.1, a pre-release that is not yet recommended for mainnet. On mainnet, use `ghcr.io/intersectmbo/cardano-node-ogmios:v6.15.0_11.2.3` instead.
 
 #### Changed
 
-- Ogmios now works with cardano-node 12.0.1, built against ouroboros-consensus 6.1, ouroboros-network 3.0, cardano-ledger (core 1.25, conway 1.25, dijkstra 0.7) and Plutus 1.73. This release needs cardano-node 11.3 or later.
+- Ogmios now works with cardano-node 12.0.1, built against ouroboros-consensus 6.1, ouroboros-network 3.0, cardano-ledger (core 1.25, conway 1.25, dijkstra 0.7) and Plutus 1.73. This release needs cardano-node 11.3 or later. With cardano-node 11.2.x, stay on v6.15.0. The JSON schema of the API only gains additions, all in `evaluateTransaction`: the optional field `subTransaction` for Dijkstra sub-transactions, and error `code=3004` as a script failure inside error `code=3010`.
 
-- The `cardano-node-ogmios` images and `docker-compose.yml` now ship with `cardano-node==12.0.1`, a pre-release, on every network, with the configuration of that release. In the images, all configuration files are now in `/config/cardano-node`: `/config/genesis`, `/config/cardano-db-sync` and `/config/cardano-submit-api` are gone. The first start on an existing database replays the chain once, which takes long on mainnet.
+- **⚠️ BREAKING-CHANGE ⚠️**: The `cardano-node-ogmios` images and `docker-compose.yml` now ship with `cardano-node==12.0.1` on every network, with the configuration of that release. This cardano-node version is a pre-release and not yet recommended for mainnet.
+  - In the images, all configuration files are now in `/config/cardano-node`, and the genesis files are renamed: for example, `/config/genesis/shelley.json` is now `/config/cardano-node/shelley-genesis.json`. `/config/genesis`, `/config/cardano-db-sync` and `/config/cardano-submit-api` are gone.
+  - `docker-compose.yml` no longer reads `server/config`, so local edits there have no effect. It needs Docker Compose 1.29 or later.
+  - The first start on an existing database replays the chain once, which takes long on mainnet. A return to cardano-node 11.3 replays it again.
+  - The mainnet configuration now uses `GenesisMode` instead of `PraosMode`.
+  - The mainnet configuration still keeps the UTxO set in memory (`InMemory` backend), as in 6.16.0. For this, the release notes of cardano-node 12 ask for 24 GB of memory.
+
+- **⚠️ BREAKING-CHANGE ⚠️**: The standalone `ogmios` image now bundles the configurations of cardano-node 12.0.1 for `mainnet`, `preprod` and `preview`. `/config/<network>/cardano-node/config.json` stays where it is, but the genesis files are now next to it and renamed: for example, `/config/<network>/genesis/shelley.json` is now `/config/<network>/cardano-node/shelley-genesis.json`. `/config/<network>/genesis`, `/config/<network>/cardano-db-sync` and `/config/<network>/cardano-submit-api` are gone; the last two have counterparts in `cardano-node`, `db-sync-config.json` and `submit-api-config.json`. `config.json` has the new format of cardano-node 12, with its settings nested under `Configuration`, and the mainnet configuration now uses `GenesisMode` instead of `PraosMode`. The Dijkstra genesis query now works with these files.
 
 #### Fixed
 

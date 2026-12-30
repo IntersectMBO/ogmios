@@ -10,15 +10,15 @@ The easiest way to get started with Ogmios is to use [docker](https://www.docker
 
 Ogmios docker images come in two flavours: `cardano-node-ogmios` and `ogmios`. The former is used to run a single container that bundles both a Cardano-node and an Ogmios server running side-by-side. It is likely the easiest way to get started. The latter is a standalone Ogmios server, and you'll need to run that container in orchestration with a cardano-node; this is made relatively easy with [Docker compose](https://docs.docker.com/compose/).
 
-Images are uploaded to [Dockerhub](https://hub.docker.com/u/cardanosolutions)
+Images are uploaded to the [GitHub container registry](https://github.com/orgs/IntersectMBO/packages?repo_name=ogmios)
 and are tagged using release versions combined with the supported network name,
 or with `:latest` if you're living on the edge. If using the `mainnet` image
 you can omit the network name.
 
 | image               | repository                                                                                      | tags               |
 | ---                 | ---                                                                                             | ---                |
-| cardano-node-ogmios | [cardanosolutions/cardano-node-ogmios](https://hub.docker.com/repository/docker/cardanosolutions/cardano-node-ogmios) | `latest`<br/>`latest-{NETWORK}`<br/>`v*.*.*_{CARDANO_NODE_VERSION}`<br/>`v*.*.*_{CARDANO_NODE_VERSION}-{NETWORK}` |
-| ogmios              | [cardanosolutions/ogmios](https://hub.docker.com/repository/docker/cardanosolutions/ogmios)                           | `latest`<br/>`v*.*.*` |
+| cardano-node-ogmios | [ghcr.io/intersectmbo/cardano-node-ogmios](https://github.com/IntersectMBO/ogmios/pkgs/container/cardano-node-ogmios) | `latest`<br/>`latest-{NETWORK}`<br/>`v*.*.*_{CARDANO_NODE_VERSION}`<br/>`v*.*.*_{CARDANO_NODE_VERSION}-{NETWORK}` |
+| ogmios              | [ghcr.io/intersectmbo/ogmios](https://github.com/IntersectMBO/ogmios/pkgs/container/ogmios)                           | `latest`<br/>`v*.*.*` |
 
 Supported NETWORK names:
 
@@ -29,7 +29,7 @@ Supported NETWORK names:
 The `cardano-node-ogmios` images take their configuration from the cardano-node image that they are built on. All its files, genesis files included, are in `/config/cardano-node`.
 
 {{% notice info %}}
-Building images from sources is currently not available. Building is done outside of Docker to produce a binary static executable which is then mounted as an image. Hence, building the docker image assumes that you've built the application to begin with. The [Dockerfile](https://github.com/CardanoSolutions/ogmios/blob/master/Dockerfile) expects a pre-built executable in the folder `server/bin`.<br/><br/>
+Building images from sources is currently not available. Building is done outside of Docker to produce a binary static executable which is then mounted as an image. Hence, building the docker image assumes that you've built the application to begin with. The [Dockerfile](https://github.com/IntersectMBO/ogmios/blob/master/Dockerfile) expects a pre-built executable in the folder `server/bin`.<br/><br/>
 Refer to [the next section](/getting-started/building/) for building Ogmios. Then simply run `docker buildx build --target ogmios` to build ogmios' standalone or `docker buildx build` to build the default cardano-node + ogmios image.
 {{% /notice %}}
 
@@ -44,7 +44,7 @@ $ docker run -it \
   --name cardano-node-ogmios \
   -p 1337:1337 \
   -v cardano-node-ogmios-mainnet-db:/db \
-  cardanosolutions/cardano-node-ogmios:latest
+  ghcr.io/intersectmbo/cardano-node-ogmios:latest
 ```
 
 Let's explore a bit the various options:
@@ -86,7 +86,7 @@ $ docker run --rm \
   --name ogmios \
   -p 1337:1337 \
   -v ./ipc:/ipc \
-  cardanosolutions/ogmios:latest \
+  ghcr.io/intersectmbo/ogmios:latest \
     --node-socket /ipc/node.socket \
     --node-config /config/mainnet/cardano-node/config.json \
     --host 0.0.0.0
@@ -101,31 +101,49 @@ Configuration files are available from within the image under `/config` in folde
 ```sh
 /config
  ├── mainnet
- │   ├── cardano-node
- │   │   ├── config.json
- │   │   └── topology.json
- │   └── genesis
- │       ├── alonzo.json
- │       ├── byron.json
- │       ├── conway.json
- │       └── shelley.json
+ │   └── cardano-node
+ │       ├── alonzo-genesis.json
+ │       ├── byron-genesis.json
+ │       ├── checkpoints.json
+ │       ├── config.json
+ │       ├── conway-genesis.json
+ │       ├── db-sync-config.json
+ │       ├── dijkstra-genesis.json
+ │       ├── mithril-signer-config.json
+ │       ├── peer-snapshot.json
+ │       ├── shelley-genesis.json
+ │       ├── submit-api-config.json
+ │       ├── topology.json
+ │       └── tracer-config.json
  ├── preprod
- │   ├── cardano-node
- │   │   ├── config.json
- │   │   └── topology.json
- │   └── genesis
- │       ├── alonzo.json
- │       ├── byron.json
- │       ├── conway.json
- │       └── shelley.json
+ │   └── cardano-node
+ │       ├── alonzo-genesis.json
+ │       ├── byron-genesis.json
+ │       ├── config.json
+ │       ├── conway-genesis.json
+ │       ├── db-sync-config.json
+ │       ├── dijkstra-genesis.json
+ │       ├── mithril-signer-config.json
+ │       ├── peer-snapshot.json
+ │       ├── shelley-genesis.json
+ │       ├── submit-api-config.json
+ │       ├── topology.json
+ │       └── tracer-config.json
  └── preview
-     ├── cardano-node
-     │   ├── config.json
-     │   └── topology.json
-     └── genesis
-         ├── alonzo.json
-         ├── byron.json
-         └── shelley.json
+     └── cardano-node
+         ├── alonzo-genesis.json
+         ├── byron-genesis.json
+         ├── checkpoints.json
+         ├── config.json
+         ├── conway-genesis.json
+         ├── db-sync-config.json
+         ├── dijkstra-genesis.json
+         ├── mithril-signer-config.json
+         ├── peer-snapshot.json
+         ├── shelley-genesis.json
+         ├── submit-api-config.json
+         ├── topology.json
+         └── tracer-config.json
 ```
 
 ### Running (docker-compose)
@@ -133,7 +151,7 @@ Configuration files are available from within the image under `/config` in folde
 Alternatively, you may use Docker's [compose](https://docs.docker.com/compose/) to run either Ogmios standalone, or an orchestration of cardano-node and Ogmios talking to each other. Compose is a handy tool to orchestrate multiple services packaged as containers. It works from a compose file which is available in the project repository, get it via:
 
 ```console
-$ git clone --depth 1 --recursive --shallow-submodules git@github.com:cardanosolutions/ogmios.git
+$ git clone --depth 1 https://github.com/IntersectMBO/ogmios.git
 $ cd ogmios
 ```
 
@@ -146,7 +164,7 @@ $ docker-compose up
 👆This will run and connect:
 
 - A [Cardano node](https://github.com/intersectMBO/cardano-node/), connected to mainnet.
-- An Ogmios server using the [latest Dockerhub build](https://hub.docker.com/r/cardanosolutions/ogmios), listening to localhost on port: 1337.
+- An Ogmios server using the [latest released image](https://github.com/IntersectMBO/ogmios/pkgs/container/ogmios), listening to localhost on port: 1337.
 
 Once finish, tear the stack down using:
 
